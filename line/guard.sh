@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # The rules without a model. `why` waits for the owner; `split` (size) goes back to the author. The owner's approval of this commit overrides both.
 set -euo pipefail
+export LC_ALL=C # bytes: a diff may bring an image or another encoding, and grep must not give up on it
 . "$(dirname "$0")/lib.sh"
 [ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
 # Green against another branch would stay green after a change of target, and nothing would run again.
 [ "$BASE_REF" = "$DEFAULT" ] || { echo "the target is $BASE_REF, not the default branch $DEFAULT"; exit 1; }
 
 # A round is a push to this pull request that ended red. The count comes from GitHub, not from the agent.
-# What the job's own token opens leaves an empty red run, with no job in it: not a round.
-round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .actor.login != \"github-actions[bot]\") | .head_sha] | unique | length + 1")
+# What the job's own token opens leaves an empty red run, with no job in it: not a round. Nor is a draft.
+# The count starts again when this pull request leaves the owner's list, by the owner or by the line itself.
+since=$(api "issues/$PR/events" --paginate --jq ".[] | select(.event == \"unlabeled\" and .label.name == \"needs-owner\" and (.actor.login | IN(\"$OWNER\", \"github-actions[bot]\", \"${APP_BOT:-$OWNER}\"))) | .created_at" | tail -1)
+round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=${since:-$CREATED}" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .actor.login != \"github-actions[bot]\" and (.display_title | startswith(\"draft #\") | not)) | .head_sha] | unique | length + 1")
 echo "round=$round" | tee -a "$GITHUB_OUTPUT"
 
 why=() split=
@@ -19,7 +22,7 @@ lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -aP "
 reverse() { git diff "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1; }
 
 declared='^((async\s+)?def test|#\[([\w:]+::)*test|func Test|(it|test|describe)(\.\w+)*\s*\()'
-silenced='@unittest\.(skip|expectedFailure)|pytest\.(mark\.)?(skip|xfail)|skipTest\(|SkipTest|#\[.*\bignore\b|\b(it|test|describe|suite)\.(skip|only|todo|fixme)\b|\b(xit|xtest|xdescribe)\(|\bt\.Skip'
+silenced='\bimport\b.*\b(skip(If|Unless)?|expectedFailure|xfail)\b|@unittest\.(skip|expectedFailure)|pytest\.(mark\.)?(skip|xfail)|skipTest\(|SkipTest|#\[.*\bignore\b|\b(it|test|describe|suite)\.(skip|only|todo|fixme)\b|\b(xit|xtest|xdescribe)\(|\bt\.Skip'
 mine=$(reverse "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
 undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null || true; done | { grep -cxF "$mine" || true; })
 if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
@@ -53,7 +56,7 @@ curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitlea
 echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
 added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" | { grep -a '^+' | tr -d '\0' || true; }) # no file is left out; without -a, one image in the change would hide all the rest
 # gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
-{ ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -q 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
+{ ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -aq 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
 
 # The brake (freio.sh). GitHub would take the approval of any account that can write; here only the owner's counts.
 brake=$(api "rules/branches/$DEFAULT" --jq '[.[] | select(.type == "pull_request") | .parameters.required_approving_review_count] | max // 0')

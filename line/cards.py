@@ -23,6 +23,7 @@ def read(path):  # one card as a dict, or ValueError saying what is wrong with i
              f"when inválido: {card['when']}" if not re.fullmatch(WHEN, card["when"]) else
              f"writes inválido: {card['writes']} (use issue, comment ou summary)" if card["writes"] not in ("issue", "comment", "summary") else
              f"expires inválido: {card['expires']} (use AAAA-MM-DD)" if not re.fullmatch(r"\d{4}-\d\d-\d\d", card["expires"]) else
+             "writes: summary não chama ninguém: asks-owner tem de ser never" if card["writes"] == "summary" and card["asks-owner"] != "never" else
              "label só vale com writes: issue" if card.get("label") and card["writes"] != "issue" else "")
     if wrong:
         raise ValueError(wrong)

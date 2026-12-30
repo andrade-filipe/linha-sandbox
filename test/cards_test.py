@@ -56,6 +56,7 @@ class Read(Base):
             "falta o campo does, expires": card().replace("does: a thing\n", "").replace("expires: 2027-01-31\n", ""),
             "writes inválido: push": card(writes="push"),
             "expires inválido: soon": card(expires="soon"),
+            "tem de ser never": card(writes="summary").replace("asks-owner: never", "asks-owner: in doubt"),
             "range": card(expires="2027-02-30"),
             "label só vale": card(writes="comment", extra="label: agent-ready\n"),
             "bloco ```sh": card().replace("```sh", "```bash"),

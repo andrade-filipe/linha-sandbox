@@ -5,6 +5,7 @@ on:
     inputs:
       runner: { type: string, default: ubuntu-latest }
       runner_small: { type: string, default: ubuntu-slim }
+      minutes: { type: number, default: 50 } # check.sh runs up to three times
       app_id: { type: string, default: "" }
     secrets: { APP_KEY: { required: false }, DEPLOY_KEY: { required: false } }
 permissions: {}
@@ -12,7 +13,7 @@ env: { SHA: "${{ github.event.inputs.sha || github.sha }}" }
 jobs:
   check:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 50 # up to three times check.sh
+    timeout-minutes: ${{ inputs.minutes }}
     permissions: { contents: read }
     outputs: { broke: "${{ steps.check.outputs.broke }}" }
     steps:

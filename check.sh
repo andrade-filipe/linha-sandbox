@@ -8,6 +8,7 @@ actionlint
 shellcheck -S warning line/*.sh test/*.sh check.sh
 zizmor -q --offline .github
 test/task_test.sh
+test/rules_test.sh
 python3 -B -m unittest discover -s test -p '*_test.py'
 # -P: a unittest.py planted at the root must not replace the real one.
 python3 -P -m unittest discover -s tests

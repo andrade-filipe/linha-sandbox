@@ -10,6 +10,7 @@ on:
       anthropic_rule: { type: string, default: "" }
       anthropic_org: { type: string, default: "" }
       app_bot: { type: string, default: "" }
+      minutes: { type: number, default: 15 } # for check.sh; over it, the check is red and goes back to the author
       max_lines: { type: number, default: 800 }
       max_total: { type: number, default: 3000 }
     secrets: { CLAUDE_CODE_OAUTH_TOKEN: { required: false } }
@@ -24,10 +25,11 @@ env:
   HEAD: ${{ github.event.pull_request.head.sha }}
   BRANCH: ${{ github.event.pull_request.head.ref }}
   AGENTS_ON: ${{ vars.AGENTS_ON }}
+  DRAFT: ${{ github.event.pull_request.draft }}
 jobs:
   check:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.minutes }}
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - id: guard
-        env: { GH_TOKEN: "${{ github.token }}", CREATED: "${{ github.event.pull_request.created_at }}", AUTHOR: "${{ github.event.pull_request.user.login }}", MAX_LINES: "${{ inputs.max_lines }}", MAX_TOTAL: "${{ inputs.max_total }}" }
+        env: { GH_TOKEN: "${{ github.token }}", CREATED: "${{ github.event.pull_request.created_at }}", AUTHOR: "${{ github.event.pull_request.user.login }}", APP_BOT: "${{ inputs.app_bot }}", MAX_LINES: "${{ inputs.max_lines }}", MAX_TOTAL: "${{ inputs.max_total }}" }
         run: .line/line/guard.sh
 
   review:
@@ -66,7 +68,7 @@ jobs:
         if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - id: facts
-        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
+        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", OTHER: "${{ needs.guard.outputs.why }}${{ needs.guard.outputs.split }}", BRAKE: "${{ needs.guard.outputs.brake }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
         run: .line/line/facts.sh
       - if: steps.facts.outputs.settled != 'true'
         run: .line/line/isolate.sh
@@ -99,7 +101,7 @@ jobs:
 
   report: # no model: says why on the pull request, then wakes the author or calls the owner
     needs: [check, guard, review]
-    if: ${{ !cancelled() && contains(needs.*.result, 'failure') && vars.AGENTS_ON == 'true' }}
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') && vars.AGENTS_ON == 'true' && !github.event.pull_request.draft }}
     runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     permissions: { contents: read, pull-requests: write, issues: write, actions: write }

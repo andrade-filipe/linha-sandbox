@@ -36,9 +36,9 @@ fi
 case $WRITES in
   summary) exit 0 ;;
   comment) [ -n "$NUMBER" ] || stop "sem número: não há onde comentar"; to=$NUMBER; comment "$to" body.md ;;
-  issue) # one open issue per card, rewritten in place
+  issue) # one open issue per card, rewritten in place; never one that a person opened
     gh label create "auto:$CARD" --color C5DEF5 2> /dev/null || true
-    to=$(gh api "repos/$GH_REPO/issues?state=open&labels=auto:$CARD" --jq 'first(.[] | select(.pull_request | not) | .number)')
+    to=$(gh api "repos/$GH_REPO/issues?state=open&labels=auto:$CARD" --jq 'first(.[] | select((.pull_request | not) and .user.login == "github-actions[bot]") | .number)')
     if [ -n "$to" ]; then
       ! gh api "repos/$GH_REPO/issues/$to" --jq '.labels[].name' | grep -x agent-ready > /dev/null || stop "a issue #$to ainda está com o autor, então não a reescrevi"
       gh api "repos/$GH_REPO/issues/$to" -X PATCH -f "title=$title" -F body=@body.md --silent

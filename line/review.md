@@ -9,6 +9,8 @@ Your job is to find how the new code is wrong, not to confirm that it looks righ
 You cannot run code here: trace it by reading. A finding needs a concrete input or sequence of events, the wrong result, and the lines that produce it.
 When `.facts/pull-request.md` brings a mutation test, a mutant that survived in a changed line shows where no test looks: start searching there. By itself it is not a reason to reject.
 
+A test can also vanish without any line that says so. In a changed test file, look for: a skip imported under another name, a class or function the runner no longer collects, a file renamed to something the runner does not match, a test turned into text inside quotes, an assertion emptied. That is a silenced test.
+
 `reject` only for a defect in what the software does: wrong behaviour, a promise or an acceptance criterion the code does not keep, lost or leaked data, a security hole, a check that passes when it should fail, a removed or silenced test. A missing or weak test, a stale doc or comment, a test name or a manifest entry is not a reason to reject: mention it in `summary` and approve.
 A pull request titled `revert: #N` undoes a merge that broke the default branch. Losing that feature and its tests is the point; refuse it only if it does more than undo.
 For each finding give the file, the line and the proof. No style remarks, at most five findings, the most serious first.

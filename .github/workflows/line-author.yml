@@ -27,8 +27,20 @@ env:
   ISSUE: ${{ inputs.issue }}
   BRANCH: agent/issue-${{ inputs.issue }}
 jobs:
-  write:
+  hear: # no model: the owner spoke, so the issue leaves the owner's list. Nobody else goes past a question that waits
     if: github.event_name == 'workflow_dispatch' || github.event.sender.login == github.repository_owner || contains(fromJSON(inputs.starters), github.event.sender.login)
+    runs-on: ${{ inputs.runner_small }}
+    timeout-minutes: 5
+    permissions: { issues: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", WHO: "${{ github.event.sender.login }}" }
+        run: |
+          gh api "repos/$GH_REPO/issues/$ISSUE" --jq '.labels[].name' | grep -x needs-owner > /dev/null || exit 0
+          [ "$WHO" = "$OWNER" ] || { echo "the issue waits for the owner: only the owner goes on"; exit 1; }
+          gh api "repos/$GH_REPO/issues/$ISSUE/labels/needs-owner" -X DELETE --silent
+
+  write:
+    needs: hear
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     permissions: { contents: read, issues: read, pull-requests: read, actions: read, id-token: write }
