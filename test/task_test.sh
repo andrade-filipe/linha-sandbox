@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# task_test.sh: who may wake the author, with GitHub replaced by files. No network, no secret.
+set -uo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd) dir=$(mktemp -d) bad=0
+mkdir "$dir/bin" "$dir/repo"
+cat > "$dir/bin/gh" <<'E'
+#!/usr/bin/env bash
+# Answers `gh api <path>` from $FAKE/<path, / as _>.json, with the real jq. What it does not know is empty.
+filter=. path=
+while [ $# -gt 0 ]; do case $1 in --jq) filter=$2; shift ;; -H | -f | -F | -X) shift ;; api | --paginate | --silent) ;; *) [ -n "$path" ] || path=$1 ;; esac; shift; done
+path=${path#repos/\{owner\}/\{repo\}/} file=$FAKE/$(tr '/' '_' <<< "${path%%\?*}")
+if [ -f "$file.raw" ]; then cat "$file.raw"; elif [ -f "$file.json" ]; then jq -r "$filter" "$file.json"; elif [[ $path == contents/* ]]; then echo "HTTP 404" >&2; exit 1; fi
+E
+chmod +x "$dir/bin/gh"
+
+try() { # <name> <0 accepted, 1 refused> <who opened> <who labelled> <first line of the body> <label in the card>
+  local fake=$dir/$1; mkdir "$fake"
+  jq -n --arg u "$3" --arg b "$5"$'\n'"Do it." '{state: "open", title: "t", body: $b, user: {login: $u}, labels: [{name: "agent-ready"}]}' > "$fake/issues_7.json"
+  jq -n --arg w "$4" '[{event: "labeled", label: {name: "agent-ready"}, actor: {login: $w}, created_at: "2026-12-30T10:00:00Z"}]' > "$fake/issues_7_events.json"
+  echo '[{"user":{"login":"github-actions[bot]"},"body":"ORDER FROM THE ROBOT"}]' > "$fake/issues_7_comments.json"
+  echo '{"workflow_runs":[]}' > "$fake/actions_workflows_author.yml_runs.json"; echo '[]' > "$fake/issues.json"
+  printf -- '---\ndoes: x\n%s\n---\n```sh\necho "label: agent-ready"\n```\nlabel: agent-ready\n' "$6" > "$fake/contents_automations_chain.md.raw"
+  (cd "$dir/repo" && { [ -d .git ] || { git init -q . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m t; }; } &&
+    FAKE=$fake PATH=$dir/bin:$PATH OWNER=owner STARTERS='["robot"]' ISSUE=7 BRANCH=agent/issue-7 GH_REPO=owner/repo MAX_WAITING=5 MAX_PER_DAY=6 GITHUB_OUTPUT=$fake/out bash "$here/line/task.sh" > "$fake/log" 2>&1)
+  local got=$? word=refused; [ "$got" != 0 ] || word=accepted
+  if { [ "$got" = 0 ] && [ "$2" = 0 ] && ! grep -q 'ORDER FROM' "$dir/repo/.facts/task.md"; } || { [ "$got" != 0 ] && [ "$2" = 1 ] && grep -q 'nobody allowed' "$fake/log"; }; then echo "people: $1: $word, as it should"
+  else echo "people: $1: $word, WRONG: $(tail -2 "$fake/log" | tr '\n' ' ')"; bad=1; fi
+}
+bot='github-actions[bot]' mark='<!-- auto:chain -->'
+try owner-asks 0 stranger owner "Hello" ""
+try stranger-asks 1 stranger stranger "Hello" ""
+try card-asks 0 "$bot" "$bot" "$mark" "label: agent-ready"
+try person-copies-the-mark 1 stranger "$bot" "$mark" "label: agent-ready"
+try card-without-label 1 "$bot" "$bot" "$mark" "writes: issue"
+try card-that-does-not-exist 1 "$bot" "$bot" "<!-- auto:ghost -->" "label: agent-ready"
+try mark-not-first 1 "$bot" "$bot" "text $mark" "label: agent-ready"
+exit $bad

@@ -40,6 +40,7 @@ case $WRITES in
     gh label create "auto:$CARD" --color C5DEF5 2> /dev/null || true
     to=$(gh api "repos/$GH_REPO/issues?state=open&labels=auto:$CARD" --jq 'first(.[] | select(.pull_request | not) | .number)')
     if [ -n "$to" ]; then
+      ! gh api "repos/$GH_REPO/issues/$to" --jq '.labels[].name' | grep -x agent-ready > /dev/null || stop "a issue #$to ainda está com o autor, então não a reescrevi"
       gh api "repos/$GH_REPO/issues/$to" -X PATCH -f "title=$title" -F body=@body.md --silent
       LABEL= # the label that chains goes on once: a rewrite does not wake anybody
     else to=$(gh issue create --title "$title" --body-file body.md --label "auto:$CARD"); to=${to##*/}; fi

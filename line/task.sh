@@ -5,7 +5,12 @@ set -euo pipefail
 people=$(jq -nc --arg o "$OWNER" --argjson s "$STARTERS" '[$o] + $s') # who may ask; approving stays with the owner alone
 allowed() { echo "($1 as \$w | $people | index(\$w))"; }
 at=$(api "issues/$ISSUE/events" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "agent-ready") | [.actor.login, .created_at] | @tsv' | tail -1)
-jq -e --arg w "${at%%$'\t'*}" 'index($w)' <<< "$people" > /dev/null || { echo "nobody allowed put agent-ready on this issue"; exit 1; }
+by=${at%%$'\t'*} card=
+if [ "$by" = "github-actions[bot]" ]; then # a card asked. The owner approved it into the default branch, so the request is the owner's; a comment of the robot still orders nothing
+  card=$(api "issues/$ISSUE" --jq 'select(.user.login == "github-actions[bot]") | .body' | sed -nE '1s/^<!-- auto:([a-z0-9][a-z0-9-]*) -->\r?$/\1/p')
+  [ -z "$card" ] || api "contents/automations/$card.md" -H "Accept: application/vnd.github.raw" | tr -d '\r' | sed -n '2,/^---$/p' | grep -xE "label: *[\"']?agent-ready[\"']? *" > /dev/null || card=
+fi
+[ -n "$card" ] || jq -e --arg w "$by" 'index($w)' <<< "$people" > /dev/null || { echo "nobody allowed put agent-ready on this issue"; exit 1; }
 at=${at##*$'\t'}
 later=$(
   api "issues/$ISSUE/events" --paginate --jq ".[] | select(.event == \"renamed\" and ($(allowed .actor.login) | not) and .created_at > \"$at\") | .id"
