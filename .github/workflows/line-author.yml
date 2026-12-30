@@ -68,6 +68,8 @@ jobs:
             --model ${{ inputs.model }} --effort medium --max-turns 80
             --allowedTools "Bash,Read,Grep,Glob,Edit,Write"
             --json-schema '{"type":"object","additionalProperties":false,"required":["title","body","question","recommendation"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"}}}'
+      - env: { ANSWER: "${{ steps.claude.outputs.structured_output }}" }
+        run: jq -r .body <<< "$ANSWER"; git add -A > /dev/null; echo "git add ended"
       - id: tree # all that runs here after the model. Git would obey what it left in the folder, so git runs in `pack`
         if: steps.task.outputs.wait == ''
         run: |
