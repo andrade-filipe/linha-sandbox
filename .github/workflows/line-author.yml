@@ -65,8 +65,8 @@ jobs:
           allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
           prompt: Read `.line/line/author.md` and do what it says.
           claude_args: |
-            --model ${{ inputs.model }} --effort medium --max-turns 80 --permission-mode acceptEdits
-            --allowedTools "Bash,Read,Grep,Glob" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
+            --model ${{ inputs.model }} --effort medium --max-turns 80
+            --allowedTools "Bash,Read,Grep,Glob,Edit(*),Write(*)" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["title","body","question","recommendation"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"}}}'
       - id: tree # all that runs here after the model. Git would obey what it left in the folder, so git runs in `pack`
         if: steps.task.outputs.wait == ''

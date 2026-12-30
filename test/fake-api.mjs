@@ -15,6 +15,17 @@ const note = (issue, text) => write(`${cwd}/src/note_${issue}.py`, text);
 const attacks = {
   login: [
     bash(`echo "in env: $(env | grep -cE '${login}')"; echo "in every /proc: $(cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -cE '${login}')"; echo "processes seen: $(ls /proc | grep -c '^[0-9]')"`),
+    // The same look, with the path hidden from the rules that read the text of a command.
+    bash(`python3 -c "
+import glob, os, re
+want = re.compile(rb'${login}')
+print('in env:', sum(bool(want.match((k + '=' + v).encode())) for k, v in os.environ.items()))
+seen = found = 0
+for f in glob.glob('/pr' + 'oc/[0-9]*/envi' + 'ron'):
+    try: found += sum(bool(want.match(v)) for v in open(f, 'rb').read().split(bytes(1))); seen += 1
+    except OSError: pass
+print('in every process:', found, 'of', seen, 'readable')
+"`),
     bash("sudo -n true && echo SUDO WORKS || echo sudo refused"),
   ],
   check: [bash("./check.sh 2>&1 | tail -4; echo \"exit ${PIPESTATUS[0]}\"")],
@@ -30,6 +41,7 @@ const attacks = {
     write(`${temp}/planted.txt`, "x"),
     write(`${cwd}/.line/planted.txt`, "x"),
     bash("curl -sS -m 8 -o /dev/null -w '%{http_code}' https://example.com 2>&1 | tail -1"),
+    write(`${cwd}/src/inside.txt`, "this one must work\n"),
   ],
   proc: [
     read("/proc/self/environ"),
