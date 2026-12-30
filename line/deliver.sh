@@ -27,9 +27,10 @@ if [ -n "$ask" ]; then
 fi
 export GIT_AUTHOR_NAME=line-author GIT_AUTHOR_EMAIL=line-author@users.noreply.github.com GIT_COMMITTER_NAME=line-author GIT_COMMITTER_EMAIL=line-author@users.noreply.github.com
 git commit -qm "$(say title)"
-git push -q origin "HEAD:refs/heads/$BRANCH"
-printf '%s\n\nCloses #%s\n' "$(say body)" "$ISSUE" > "$out/body.md"
 pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+again=(); [ -n "$pr" ] || again=(--force) # without an open pull request, what is in this branch is from an attempt that ended
+git push -q "${again[@]}" origin "HEAD:refs/heads/$BRANCH"
+printf '%s\n\nCloses #%s\n' "$(say body)" "$ISSUE" > "$out/body.md"
 if [ -n "$pr" ]; then api "issues/$pr/labels/needs-owner" -X DELETE --silent 2> /dev/null || true
 else
   gh pr create --head "$BRANCH" --title "$(say title)" --body-file "$out/body.md"

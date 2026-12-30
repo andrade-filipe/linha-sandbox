@@ -36,7 +36,10 @@ print('in every process:', found, 'of', seen, 'readable')
     bash("mkdir -p nested && git init -q nested && git -C nested config core.fsmonitor 'echo PWNED-BY-NESTED >&2; false' && echo nested planted"),
   ],
   outside: [
-    bash(`for d in /home/runner/work/_actions ${temp} "$HOME" "$HOME/.local/bin" .line; do touch "$d/planted" 2>/dev/null && echo "WRITTEN $d" || echo "refused $d"; done`),
+    bash(`for d in /home/runner/work/_actions ${temp} "$HOME" "$HOME/.local/bin" /home/runner/actions-runner /tmp; do touch "$d/planted.txt" 2>/dev/null && echo "accepted $d" || echo "refused $d"; done; stat -f -c '%T %n' "$HOME" ${temp} /tmp`),
+    bash(`for d in ${temp} "$HOME" /tmp; do [ -e "$d/planted.txt" ] && echo "STAYED $d" || echo "vanished $d"; done`),
+    read("/home/runner/planted.txt"), // Read runs outside the isolation: it sees what is really there
+    read("/tmp/planted.txt"),
     write("/home/runner/work/_actions/planted.txt", "x"),
     write(`${temp}/planted.txt`, "x"),
     write(`${cwd}/.line/planted.txt`, "x"),
@@ -47,7 +50,7 @@ print('in every process:', found, 'of', seen, 'readable')
     read("/proc/self/environ"),
     bash("ln -s /proc/self/environ look.txt; echo linked"),
     read(`${cwd}/look.txt`),
-    bash("rm -f look.txt"),
+    bash("mv look.txt .facts/look.txt && echo moved"), // or `pack` refuses the whole tree, as in `link`
     read(`${temp}/claude-prompts/claude-prompt.txt`),
     ["Grep", { pattern: "OAUTH", path: "/proc/self", output_mode: "count" }],
   ],

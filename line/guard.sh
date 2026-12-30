@@ -7,7 +7,8 @@ set -euo pipefail
 [ "$BASE_REF" = "$DEFAULT" ] || { echo "the target is $BASE_REF, not the default branch $DEFAULT"; exit 1; }
 
 # A round is a push to this pull request that ended red. The count comes from GitHub, not from the agent.
-round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .head_sha] | unique | length + 1")
+# What the job's own token opens leaves an empty red run, with no job in it: not a round.
+round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .actor.login != \"github-actions[bot]\") | .head_sha] | unique | length + 1")
 echo "round=$round" | tee -a "$GITHUB_OUTPUT"
 
 why=() split=
