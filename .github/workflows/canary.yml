@@ -21,6 +21,7 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: true, ssh-key: "${{ secrets.DEPLOY_KEY }}" }
       - env: { GH_TOKEN: "${{ github.token }}", CASES: "${{ inputs.cases }}" }
         run: |
+          set -o pipefail # or `tee` would answer for the test
           read -ra cases <<< "$CASES"
           test/all.sh "${cases[@]}" | tee "$RUNNER_TEMP/seen" && exit 0
           {

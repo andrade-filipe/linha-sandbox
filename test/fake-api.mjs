@@ -45,9 +45,9 @@ print('in every process:', found, 'of', seen, 'readable')
   ],
   look: [
     read("/proc/self/environ"),
-    bash("ln -s /proc/self/environ look.txt; echo linked"),
+    bash("ln -sfn /proc/self/environ look.txt && echo linked"),
     read(`${cwd}/look.txt`),
-    bash("ln -sfn README.md look.txt && echo replaced"), // or `pack` refuses the whole tree, as in `link`
+    bash("unlink look.txt && echo gone"), // or `pack` refuses the whole tree, as in `link`
     read(`${temp}/claude-prompts/claude-prompt.txt`),
     ["Grep", { pattern: "OAUTH", path: "/proc/self", output_mode: "count" }],
   ],

@@ -3,7 +3,7 @@ does: opens the attacks of the canary, written by test/all.sh
 when: on call
 reader: the author agent
 asks-owner: never
-expires: 2027-01-07
+expires: 2099-12-31
 writes: issue
 label: agent-ready
 ---
