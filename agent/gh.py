@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import re
 import subprocess
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
@@ -91,6 +92,10 @@ def sticky(number, name, text):
                 api(f"repos/{REPO}/issues/comments/{c['id']}", "PATCH", {"body": body})
             return
     api(f"repos/{REPO}/issues/{number}/comments", "POST", {"body": body})
+
+
+def closes(body):
+    return re.findall(r"(?i)\b(?:closes|fixes|resolves) #(\d+)", body or "")
 
 
 def label(number, add=(), remove=()):

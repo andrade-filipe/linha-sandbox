@@ -1,6 +1,5 @@
 """The default branch broke after a merge: open the revert of that pull request and reopen its issue. No model."""
 import os
-import re
 import sys
 
 import gh
@@ -24,7 +23,7 @@ new = out["data"]["revertPullRequest"]["revertPullRequest"]
 print("revert opened:", new["number"], new["headRefName"])
 gh.label(new["number"], add=["revert"])
 gh.sticky(pr["number"], "after-merge", f"The default branch failed after this merge. Revert: #{new['number']}. Run: {run}")
-for n in re.findall(r"(?i)\bcloses #(\d+)", pr["body"] or ""):
+for n in gh.closes(pr["body"]):
     gh.api(f"repos/{gh.REPO}/issues/{n}", "PATCH", {"state": "open"})
     gh.sticky(n, "after-merge", f"Reopened: #{pr['number']} was merged and reverted by #{new['number']}. Run: {run}")
 if os.environ.get("KICK"):

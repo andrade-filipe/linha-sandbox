@@ -1,0 +1,29 @@
+# Test helper: opens a pull request as the bot, so the owner can be the reviewer.
+name: helper-bot-pr
+on:
+  workflow_dispatch:
+    inputs:
+      path: { required: true, description: "File to append a line to" }
+      line: { required: true, description: "Line to append" }
+permissions: { contents: write, pull-requests: write, actions: write }
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.path }}
+          LINE: ${{ inputs.line }}
+          BRANCH: agent/helper-${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          printf '%s\n' "$LINE" >> "$TARGET"
+          git add -- "$TARGET"
+          git commit -m "test: bot changes $TARGET"
+          git push origin "$BRANCH"
+          gh pr create --title "test: bot changes $TARGET" --body "Opened by the bot." --head "$BRANCH"
+          gh workflow run ci.yml --ref "$BRANCH"
