@@ -22,8 +22,10 @@ one() { # <title> <body>: a single open issue for a cause that is not one pull r
 for GH_REPO in $REPOS; do
   export GH_REPO OWNER=${GH_REPO%%/*}
   default=$(gh api "repos/{owner}/{repo}" --jq .default_branch) || { blind=$((blind + 1)); continue; }
+  on=${HERE_ON:-}
+  if [ "$GH_REPO" != "$GITHUB_REPOSITORY" ]; then on=$(api actions/variables/AGENTS_ON --jq .value 2>&1) || [[ $on == *"HTTP 404"* ]] || { blind=$((blind + 1)); continue; }; fi # cannot tell: as if it were off
   seen=$((seen + 1))
-  [ "$(api actions/variables/AGENTS_ON --jq .value)" != false ] || continue
+  [ "$on" != false ] || continue
   # Held by the daily limit of the author: goes back on the next day, and it is not a failure.
   held=$(gh issue list -L 100 -l tomorrow --json number,updatedAt --jq '.[] | "\(.number) \(.updatedAt)"')
   while read -r n at; do

@@ -14,6 +14,7 @@ while [ $# -gt 0 ]; do case $1 in
   -H | -f | -F | -X | -B | -L | --json | --state) shift ;; api | --paginate | --silent | --allow-escape-sequences) ;; *) [ -n "$path" ] || path=$1 ;;
 esac; shift; done
 if [ -z "$file" ]; then path=${path#repos/}; path=${path#\{owner\}/\{repo\}}; path=${path#o/r}; path=${path#/}; file=$FAKE/$(tr '/' '_' <<< "${path%%\?*}").json; fi
+if [ -f "$file.http" ]; then echo "gh: no (HTTP $(cat "$file.http"))" >&2; exit 1; fi
 [ ! -f "$file" ] || jq -r "$filter" "$file"
 E
 printf '#!/bin/sh\nexit 0\n' | tee "$dir/bin/curl" > "$dir/bin/sha256sum"
@@ -99,11 +100,11 @@ grep -q 'pr create' calls; ok "a stranger's fork with the same branch name does 
 # watch.sh
 old=2026-12-01T00:00:00Z
 watch() { # <pull requests> <issues agent-ready> <run of pr.yml> [run of after.yml] [closed pull requests of the issue]
-  fresh; echo '{"default_branch":"main"}' > .json; echo '{"value":"true"}' > actions_variables_AGENTS_ON.json; echo '[]' > issues.json
+  fresh; echo '{"default_branch":"main"}' > .json; echo "{\"value\":\"${on:-true}\"}" > actions_variables_AGENTS_ON.json; [ -z "${http:-}" ] || echo "$http" > actions_variables_AGENTS_ON.json.http; echo '[]' > issues.json
   echo "$1" > pr_list.json; echo "$2" > issue_list_agent-ready.json; echo "{\"workflow_runs\":[$3]}" > actions_workflows_pr.yml_runs.json; echo "{\"workflow_runs\":[${4:-}]}" > actions_workflows_after.yml_runs.json
   echo "${5:-[]}" > pr_list_head.json; echo '{"mergeStateStatus":"BLOCKED"}' > pr_view.json
   echo "[{\"event\":\"labeled\",\"label\":{\"name\":\"agent-ready\"},\"created_at\":\"$old\"}]" > issues_5_events.json
-  REPOS=o/r MINUTES=45 MAX_WAITING=5 bash "$line/watch.sh" > log 2>&1
+  REPOS=o/r GITHUB_REPOSITORY=o/central MINUTES=45 MAX_WAITING=5 bash "$line/watch.sh" > log 2>&1; code=$?
 }
 pr() { echo "[{\"number\":1,\"headRefOid\":\"abc\",\"headRefName\":\"$1\",\"mergeable\":\"MERGEABLE\",\"isDraft\":${3:-false},\"isCrossRepository\":${4:-false},\"autoMergeRequest\":$2,\"updatedAt\":\"$old\",\"labels\":[]}]"; }
 waits() { echo "{\"number\":$1,\"updatedAt\":\"$old\",\"labels\":[{\"name\":\"agent-ready\"}${2:-}]}"; }
@@ -119,6 +120,12 @@ watch '[]' "[$(waits 5 "$tired")]" "";                       grep -q 'issues/5/c
 watch '[]' "[$(waits 5)]" "" "" '[{"mergedAt":null,"closedAt":"2026-12-02T00:00:00Z","isCrossRepository":false}]'; grep -q 'agent-ready -X DELETE' calls && no woke; ok "a pull request closed by the owner ends the work" $?
 watch '[]' '[]' "" "$(run cancelled)";                       grep -q 'issue create -t A branch' calls; ok "the check after the merge ran out of time: the owner knows" $?
 watch '[]' '[]' "" "$(run success)";                         no grep -q 'issue create' calls; ok "and a green one says nothing" $?
+http=403
+watch "$(pr mine/x null)" "[$(waits 5)]" "$(run success)";   [ $code = 1 ] && grep -q 'unreachable: 1' log && no grep -q ' -f \|pr merge\|workflow run' calls; ok "AGENTS_ON that cannot be read: nothing is touched, and the run is red" $?
+http=404
+watch "$(pr mine/x null)" '[]' "$(run success)";             [ $code = 0 ] && grep -q 'pr merge 1 --auto' calls; ok "AGENTS_ON that does not exist: on" $?
+unset http; on=false
+watch "$(pr mine/x null)" "[$(waits 5)]" "$(run success)";   [ $code = 0 ] && no grep -q ' -f \|pr merge\|workflow run' calls; ok "AGENTS_ON=false: nothing is touched" $?
 
 # card-act.sh
 fresh; mkdir -p tmp/in; echo hello > tmp/in/facts.txt; echo '[{"number":7,"user":{"login":"owner"}}]' > issues.json
