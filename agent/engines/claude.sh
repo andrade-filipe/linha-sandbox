@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Engine: Claude Code, on the owner's subscription. Another provider is another file with the same contract:
-# reads $PROMPT_FILE and ./facts, leaves answer/answer.json (answer.schema.json) and answer/usage.json.
+# reads orders.md, repo.md and ./facts, leaves answer/answer.json (answer.schema.json) and answer/usage.json.
 set -euo pipefail
 root=$PWD
 schema=$(cat mold/agent/answer.schema.json)
-prompt=$(cat "base/$PROMPT_FILE")
+prompt=$(cat orders.md)
 
 args=(--model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" --tools "$TOOLS" --allowedTools "$TOOLS"
       --permission-mode dontAsk --strict-mcp-config --no-session-persistence --add-dir "$root/facts"
@@ -15,7 +15,7 @@ else
   args+=(--setting-sources user)         # a reviewer never loads settings or instructions from the code it judges
   export CLAUDE_CODE_DISABLE_CLAUDE_MDS=1
 fi
-if [ -f base/AGENTS.md ]; then args+=(--append-system-prompt-file "$root/base/AGENTS.md"); fi
+if [ -f repo.md ] && [ "$WORKDIR" != base ]; then args+=(--append-system-prompt-file "$root/repo.md"); fi
 
 code=0
 env -C "$root/$WORKDIR" claude -p "$prompt" "${args[@]}" > raw.json || code=$?

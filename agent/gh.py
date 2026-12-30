@@ -94,6 +94,12 @@ def sticky(number, name, text):
     api(f"repos/{REPO}/issues/{number}/comments", "POST", {"body": body})
 
 
+def force_pushes(number):
+    """How many times the branch of this pull request was rewritten: for an agent's PR, its rounds of correction."""
+    events = api(f"repos/{REPO}/issues/{number}/timeline?per_page=100", paginate=True)
+    return sum(e.get("event") == "head_ref_force_pushed" for e in events)
+
+
 def closes(body):
     return re.findall(r"(?i)\b(?:closes|fixes|resolves) #(\d+)", body or "")
 

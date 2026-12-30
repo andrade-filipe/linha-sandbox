@@ -2,6 +2,7 @@
 
 env: NAME, WRITES (gate comment ask issue pr), SUBJECT (number, from the event), SHA (from the event),
      CI (workflow file), KICK (workflow to start when the token cannot trigger CI by itself), AGENTS_ON
+Leaves `wake=<branch>` in GITHUB_OUTPUT when it wrote a branch whose checks still have to start.
 """
 import json
 import os
@@ -90,7 +91,16 @@ def do_gate(a):
         # Judged against an older base: bring it up to date and judge the result, so the base never breaks by addition.
         gh.set_status(sha, "pending", "bringing the branch up to date")
         gh.api(f"repos/{gh.REPO}/pulls/{pr['number']}/update-branch", "PUT", {"expected_head_sha": sha})
-        kick(pr["head_ref"], os.environ.get("KICK"))
+        wake(pr["head_ref"])
+        return
+    if d["next"] == "fix" and pr["author"] == rules["bot"] and rules.get("fix"):
+        # An agent wrote it, so an agent corrects it: a few rounds, then the owner.
+        done, limit = 1 + gh.force_pushes(pr["number"]), rules["max_rounds"]
+        if done >= limit:
+            ask_owner(pr["number"], NAME, f"Stopped after {done} rounds: {why}.\n\n{text}")
+            return
+        gh.sticky(pr["number"], NAME, f"Round {done} of {limit}.\n\n{text}")
+        start(rules["fix"], pr["base_ref"], {"pr": str(pr["number"]), "issue": (gh.closes(pr["body"]) or [""])[0]})
         return
     gh.sticky(pr["number"], NAME, text)
     gh.label(pr["number"], remove=[NEEDS_OWNER])
@@ -101,13 +111,24 @@ def do_gate(a):
         for n in gh.closes(pr["body"]):  # GitHub does not close them when a workflow token merges
             gh.api(f"repos/{gh.REPO}/issues/{n}", "PATCH", {"state": "closed", "state_reason": "completed"})
         gh.api(f"repos/{gh.REPO}/git/refs/heads/{pr['head_ref']}", "DELETE", ok404=True)
-        kick(pr["base_ref"], os.environ.get("KICK_AFTER_MERGE"))
+        if os.environ.get("KICK_AFTER_MERGE"):
+            start(os.environ["KICK_AFTER_MERGE"], pr["base_ref"])
 
 
-def kick(ref, workflow):
-    if workflow:
-        gh.api(f"repos/{gh.REPO}/actions/workflows/{workflow}/dispatches", "POST", {"ref": ref})
-        print(f"started {workflow} on {ref}")
+def start(workflow, ref, inputs=None):
+    gh.api(f"repos/{gh.REPO}/actions/workflows/{workflow}/dispatches", "POST", {"ref": ref, "inputs": inputs or {}})
+    print(f"started {workflow} on {ref} {inputs or ''}")
+
+
+def wake(branch):
+    """GITHUB_TOKEN writes start nothing by themselves. Say which branch, and the next step wakes it up."""
+    if os.environ.get("HAS_APP") == "true":
+        return
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            out.write(f"wake={branch}\n")
+    if os.environ.get("KICK"):
+        start(os.environ["KICK"], branch)
 
 
 def do_pr(a):
@@ -141,7 +162,7 @@ def do_pr(a):
         number = gh.api(f"repos/{gh.REPO}/pulls", "POST", {"title": title, "head": branch, "base": base, "body": body})["number"]
     print("pull request", number)
     gh.label(SUBJECT, add=["agent-wip"], remove=["agent-ready"])
-    kick(branch, os.environ.get("KICK"))
+    wake(branch)
 
 
 def do_issue(a):

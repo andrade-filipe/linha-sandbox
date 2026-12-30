@@ -28,9 +28,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: mold, persist-credentials: false }
       - name: Open the revert
+        id: revert
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           KICK: ci.yml
         run: python3 mold/agent/revert.py
+      - name: Wake up CI (only while there is no App)
+        if: steps.revert.outputs.wake != ''
+        env: { PUSH_KEY: "${{ secrets.PUSH_KEY }}", REF: "${{ steps.revert.outputs.wake }}" }
+        run: bash mold/agent/wake.sh

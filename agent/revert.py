@@ -26,5 +26,8 @@ gh.sticky(pr["number"], "after-merge", f"The default branch failed after this me
 for n in gh.closes(pr["body"]):
     gh.api(f"repos/{gh.REPO}/issues/{n}", "PATCH", {"state": "open"})
     gh.sticky(n, "after-merge", f"Reopened: #{pr['number']} was merged and reverted by #{new['number']}. Run: {run}")
+if os.environ.get("GITHUB_OUTPUT"):
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        f.write(f"wake={new['headRefName']}\n")
 if os.environ.get("KICK"):
     gh.api(f"repos/{gh.REPO}/actions/workflows/{os.environ['KICK']}/dispatches", "POST", {"ref": new["headRefName"]})
