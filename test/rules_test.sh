@@ -105,7 +105,7 @@ deliver() { # <file the author wrote>
 asked() { grep -q 'issues/5/comments' calls && no grep -q 'pr create' calls; }
 deliver .claude/settings.json; asked; ok "a patch in .claude is not published" $?
 deliver src/.mcp.json;         asked && no grep -q 'agent-ready -X DELETE' calls; ok "nor in .mcp.json, and the issue stays with the author" $?
-question() { head -1 tmp/out/ask.md | grep -qxF '<!-- line-question -->' && grep -q "^\*\*$1" tmp/out/ask.md && grep -q "^$2" tmp/out/ask.md; }
+question() { [ "$(head -1 tmp/out/ask.md)" = '<!-- line-question -->' ] && grep -q "^\*\*$1" tmp/out/ask.md && grep -q "^$2" tmp/out/ask.md; }
 deliver .claude/settings.json; question 'Question:\*\* The patch changes what only the owner may change' 'Answer here'; ok "a question to the owner in English" $?
 export LINE_LANGUAGE=pt
 deliver .claude/settings.json; question 'Pergunta:\*\* O patch mexe no que só o dono muda' 'Responda aqui'; ok "and in Portuguese, with the same mark for task.sh" $?
@@ -171,7 +171,7 @@ again() { # <file in the branch of the author>: its second round
   fresh; repo; git commit -q --allow-empty -m t; mkdir -p "$(dirname "$1")"; echo x > "$1"; git add -f "$1"; git commit -qm round; git update-ref refs/remotes/origin/agent/issue-7 HEAD; git reset -q --hard HEAD^
   echo '[{"number":8,"isCrossRepository":false}]' > pr_list_head.json; task 1 0
 }
-again src/a.py;              [ $code = 0 ] && [ -f src/a.py ]; ok "the second round starts from the branch of the author" $?
+again src/a.py;              [ $code = 0 ] && grep -qx x src/a.py; ok "the second round starts from the branch of the author" $?
 for f in .claude/settings.json .github/actions/setup/action.yml .line/line/isolate.sh .facts/task.md; do
   again "$f"; [ $code = 1 ] && no grep -qsx x "$f" && grep -q 'only the owner goes on' log; ok "nor brings $f into the folder of the model" $?
 done
