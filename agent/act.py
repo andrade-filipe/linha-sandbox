@@ -86,12 +86,20 @@ def do_gate(a):
     if d["next"] == "owner":
         ask_owner(pr["number"], NAME, text)
         return
+    if d["next"] == "merge" and gh.api(f"repos/{gh.REPO}/compare/{pr['base_ref']}...{sha}")["behind_by"]:
+        # Judged against an older base: bring it up to date and judge the result, so the base never breaks by addition.
+        gh.set_status(sha, "pending", "bringing the branch up to date")
+        gh.api(f"repos/{gh.REPO}/pulls/{pr['number']}/update-branch", "PUT", {"expected_head_sha": sha})
+        kick(pr["head_ref"], os.environ.get("KICK"))
+        return
     gh.sticky(pr["number"], NAME, text)
     gh.label(pr["number"], remove=[NEEDS_OWNER])
     if d["next"] == "merge":
         # The exact commit that was judged, or nothing.
         done = gh.api(f"repos/{gh.REPO}/pulls/{pr['number']}/merge", "PUT", {"sha": sha, "merge_method": "squash"})
         print("merged as", done["sha"])
+        for n in gh.closes(pr["body"]):  # GitHub does not close them when a workflow token merges
+            gh.api(f"repos/{gh.REPO}/issues/{n}", "PATCH", {"state": "closed", "state_reason": "completed"})
         gh.api(f"repos/{gh.REPO}/git/refs/heads/{pr['head_ref']}", "DELETE", ok404=True)
         kick(pr["base_ref"], os.environ.get("KICK_AFTER_MERGE"))
 
