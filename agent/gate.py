@@ -74,6 +74,8 @@ def decide(facts, rules):
     if facts.get("revert"):
         # Opened by our own workflow, never by a model: it goes back to a state already judged.
         return {"state": "success", "next": "merge", "reasons": ["automatic revert, CI green"]}
+    if not verdict and facts.get("temporary"):
+        return {"state": "pending", "next": "off", "reasons": ["temporary failure of the model; the watch tries again"]}
     if not verdict:
         return {"state": "failure", "next": "owner", "reasons": ["the reviewer returned nothing"]}
     if verdict.get("sha") != sha:

@@ -1,7 +1,7 @@
 """The only place that writes. Runs after the model, never runs one, and does only what WRITES allows.
 
 env: NAME, WRITES (gate comment ask issue pr), SUBJECT (number, from the event), SHA (from the event),
-     CI (workflow file), KICK (workflow to start when the token cannot trigger CI by itself), AGENTS_ON
+     CI (workflow file), KICK (workflow to start when the token cannot trigger CI by itself), AGENTS_ON, DEFAULT_BRANCH
 Leaves `wake=<branch>` in GITHUB_OUTPUT when it wrote a branch whose checks still have to start.
 """
 import json
@@ -18,6 +18,7 @@ OWNER = gh.REPO.split("/")[0]
 NAME, WRITES = os.environ["NAME"], os.environ["WRITES"].split()
 SUBJECT, SHA = os.environ.get("SUBJECT", ""), os.environ.get("SHA", "")
 NEEDS_OWNER = "needs-owner"
+TEMPORARY = re.compile(r"usage limit|rate limit|hit your (\w+ )?limit|overloaded|\b(429|503|529)\b", re.I)
 TOKENISH = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-ant-[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)")
 
 
@@ -40,6 +41,22 @@ def load_answer():
     except ValueError:
         return None
     return a if isinstance(a, dict) else None
+
+
+def temporary():
+    """The engine stopped for a reason that passes by itself: a full quota, a busy service."""
+    path = pathlib.Path("answer/failed.txt")
+    return bool(path.exists() and TEMPORARY.search(path.read_text()[:400]))
+
+
+def why_line(sha):
+    """Every comment says what it is based on: rules or a model, which commit, which run."""
+    usage = pathlib.Path("answer/usage.json")
+    who = "rules only, no model"
+    if usage.exists():
+        who = f"rules, and a review by {os.environ.get('MODEL') or 'a model'}"
+    run = f"{os.environ.get('GITHUB_SERVER_URL', '')}/{gh.REPO}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}"
+    return f"<sub>commit {sha[:7]} · decided by {who} · [run]({run})</sub>"
 
 
 def render(a):
@@ -77,6 +94,7 @@ def do_gate(a):
     else:
         before = gh.last_status(sha, "review")
         facts["verdict"] = {"sha": sha, "decision": before.split()[0]} if before else None
+    facts["temporary"] = not a and temporary()
     facts["revert"] = pr["author"] == rules["bot"] and pr["head_ref"].startswith("revert-")
     d = gate.decide(facts, rules)
     print(json.dumps(d, indent=1))
@@ -84,7 +102,7 @@ def do_gate(a):
     gh.set_status(sha, d["state"], why)
     head = {"merge": "Merging.", "owner": f"Waiting for the owner: {why}.\nApprove the review, or comment `/ok {sha[:7]}`.",
             "fix": f"Not merging: {why}.", "off": f"On hold: {why}."}[d["next"]]
-    text = f"{head}\n\n{render(a) if a else ''}\n\n<sub>commit {sha[:7]}</sub>"
+    text = f"{head}\n\n{render(a) if a else ''}\n\n{why_line(sha)}"
     if d["next"] == "owner":
         ask_owner(pr["number"], NAME, text)
         return
@@ -153,7 +171,7 @@ def do_pr(a):
     title = clean(a.get("title"), 100).splitlines()[0] or f"Change for #{SUBJECT}"
     git("commit", "-m", f"{title}\n\nCloses #{SUBJECT}")
     git("push", "--force", "origin", branch)
-    base = git("rev-parse", "--abbrev-ref", "origin/HEAD").strip().split("/")[-1]
+    base = os.environ["DEFAULT_BRANCH"]
     open_ = gh.api(f"repos/{gh.REPO}/pulls?head={OWNER}:{branch}&state=open")
     body = f"Closes #{SUBJECT}\n\n{render(a)}"
     if open_:
@@ -186,6 +204,8 @@ def main():
     a = load_answer()
     if "gate" in WRITES:
         return do_gate(a)
+    if a is None and temporary():
+        return print("::warning::the engine stopped for a temporary reason; the watch starts it again")
     if a is None:
         if SUBJECT:
             ask_owner(SUBJECT, NAME, "The agent failed and left no answer. See the run.")

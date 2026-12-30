@@ -1,9 +1,14 @@
 """Each rule is seen blocking the bad case and letting the good one through. Run: python3 -m unittest discover -s agent"""
 import copy
+import os
 import unittest
 
 from gate import decide, owned, owner_patterns
 from gh import digest
+
+os.environ.setdefault("NAME", "test")
+os.environ.setdefault("WRITES", "")
+from watch import stuck  # noqa: E402
 
 RULES = {
     "authors": ["andrade-filipe", "github-actions[bot]"],
@@ -110,6 +115,17 @@ class Gate(unittest.TestCase):
         self.assertNotEqual(digest(here), digest(f("@@ -1,2 +1,2 @@ def a\n-x\n+z")))
         binary = lambda blob: [{"path": "a.png", "status": "added", "patch": None, "blob": blob}]
         self.assertNotEqual(digest(binary("1")), digest(binary("2")))
+
+    def test_a_full_quota_waits_and_does_not_call_the_owner(self):
+        self.assertEqual(case(verdict=None, temporary=True)["next"], "off")
+        self.assertEqual(case(verdict=None)["next"], "owner")
+
+    def test_the_watch_knows_stuck_from_waiting(self):
+        self.assertTrue(stuck(None, 30, 20))
+        self.assertFalse(stuck(None, 5, 20))
+        self.assertTrue(stuck(("pending", "temporary failure of the model", 30), 40, 20))
+        self.assertFalse(stuck(("pending", "touches what only the owner changes", 900), 900, 20))
+        self.assertFalse(stuck(("failure", "CI: failure", 900), 900, 20))
 
     def test_codeowners(self):
         pats = owner_patterns("# comment\n/.github/ @me\ncheck.sh @me\nCargo.* @me # deps\n")

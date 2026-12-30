@@ -1,6 +1,11 @@
 # Reviews every pull request and decides the merge. Runs from the default branch, never from the pull request.
 name: reviewer
+run-name: "reviewer #${{ inputs.pr || github.event.issue.number || github.event.workflow_run.pull_requests[0].number }} ${{ inputs.sha || github.event.workflow_run.head_sha }}"
 on:
+  workflow_dispatch: # the watch
+    inputs:
+      pr: { required: true }
+      sha: { required: true }
   workflow_run:
     workflows: [ci, review-ping]
     types: [completed]
@@ -12,7 +17,7 @@ permissions: {}
 jobs:
   # CI finished on a pull request. A red CI costs no tokens: the gate answers alone.
   review:
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0])
     permissions: { contents: write, pull-requests: write, issues: write, statuses: write, actions: write }
     uses: ./.github/workflows/agent.yml
     with:
@@ -20,9 +25,9 @@ jobs:
       prompt: .github/agents/reviewer.md
       writes: gate
       kind: pr
-      subject: ${{ github.event.workflow_run.pull_requests[0].number }}
-      sha: ${{ github.event.workflow_run.head_sha }}
-      engine: ${{ github.event.workflow_run.name == 'ci' && github.event.workflow_run.conclusion == 'success' && 'stub' || 'none' }}
+      subject: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+      sha: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+      engine: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.name == 'ci' && github.event.workflow_run.conclusion == 'success')) && (vars.STUB_QUOTA == 'full' && 'stub-quota' || 'stub') || 'none' }}
       kick: ci.yml
       kick-after-merge: after-merge.yml
     secrets:

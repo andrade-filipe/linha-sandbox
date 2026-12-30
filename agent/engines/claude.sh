@@ -23,7 +23,9 @@ jq '{is_error, subtype, num_turns, duration_ms, total_cost_usd,
      usage: (.usage | {input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens}),
      denied: (.permission_denials // [] | map(.tool_name))}' raw.json | tee answer/usage.json
 if [ "$code" -ne 0 ]; then
-  jq -r '.result // empty' raw.json | head -c 600
+  { jq -r '.result // .subtype // empty' raw.json || true; } | head -c 400 > answer/failed.txt
+  [ -s answer/failed.txt ] || echo "the engine stopped with code $code" > answer/failed.txt
+  cat answer/failed.txt
   exit "$code"
 fi
 jq -e '.structured_output' raw.json > answer/answer.json
