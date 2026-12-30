@@ -9,8 +9,8 @@ call_owner() { # <issue or pull request number>
   api "issues/$1/assignees" -f "assignees[]=$OWNER" --silent
 }
 
-obeyed() { # <names on stdin, from git -z>: those that GitHub or Claude Code obeys just because they are in the folder
-  tr '\0' '\n' | grep -iE '(^|/)(\.github|\.claude|\.husky)(/|$)|(^|/)\.mcp\.json$|^\.(claude\.json|ripgreprc|gitmodules)$'
+obeyed() { # <names on stdin, from git -z>: those that GitHub, Claude Code or this line obey just because they are in the folder
+  tr '\0' '\n' | grep -iE '(^|/)(\.github|\.claude|\.husky)(/|$)|(^|/)\.mcp\.json$|^\.(claude\.json|ripgreprc|gitmodules)$|^\.(line|facts)(/|$)'
 }
 
 approved() { # the owner's last word on exactly this commit

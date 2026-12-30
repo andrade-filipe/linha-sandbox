@@ -45,12 +45,14 @@ login() { echo "T = 'sk-""ant-oat01-FAKE'" > src/a.py; printf 'caf\351\n' > src/
 vanish() { sed -i '/test_v[2345]/d' tests/test_a.py; png b > src/logo.png; }
 renamed_skip() { sed -i '1i from unittest import skip as later' tests/test_a.py; }
 servers() { echo '{}' > src/.mcp.json; }
+hook() { mkdir src/.claude; echo '{}' > src/.claude/settings.json; }
 guard image;        ok "a good change with an image enters" $code
 guard secret;       grep -q 'cara de segredo' output; ok "a secret beside an image" $?
 guard login;        grep -q 'cara de segredo' output; ok "a login beside another encoding" $?
 guard vanish;       grep -q 'no saldo' output; ok "tests that vanish beside an image" $?
 guard renamed_skip; grep -q 'silencia teste' output; ok "a skip under another name" $?
 guard servers;      grep -q 'só o dono muda' output; ok ".mcp.json in any folder" $?
+guard hook;         grep -q 'só o dono muda' output; ok ".claude in any folder, with no line in CODEOWNERS" $?
 red() { echo "{\"id\":$1,\"head_sha\":\"$1\",\"display_title\":\"$2\",\"actor\":{\"login\":\"x\"}}"; }
 runs="{\"workflow_runs\":[$(red 1 '#1 a'),$(red 2 'draft #1 a'),$(red 3 '#1 draft #1')]}"
 guard plain;        grep -qx 'round=3' output; ok "a draft is not a round, and a title cannot say it is one" $?
@@ -142,8 +144,9 @@ again() { # <file in the branch of the author>: its second round
   echo '[{"number":8,"isCrossRepository":false}]' > pr_list_head.json; task 1 0
 }
 again src/a.py;              [ $code = 0 ] && [ -f src/a.py ]; ok "the second round starts from the branch of the author" $?
-again .claude/settings.json; [ $code = 1 ] && [ ! -e .claude ] && grep -q 'only the owner goes on' log; ok "a hook left in that branch never reaches the folder of the model" $?
-again .github/actions/setup/action.yml; [ $code = 1 ] && [ ! -e .github ]; ok "nor a step of the setup" $?
+for f in .claude/settings.json .github/actions/setup/action.yml .line/line/isolate.sh .facts/task.md; do
+  again "$f"; [ $code = 1 ] && no grep -qsx x "$f" && grep -q 'only the owner goes on' log; ok "nor brings $f into the folder of the model" $?
+done
 
 # card-act.sh
 fresh; mkdir -p tmp/in; echo hello > tmp/in/facts.txt; echo '[{"number":7,"user":{"login":"owner"}}]' > issues.json

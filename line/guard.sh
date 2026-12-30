@@ -47,7 +47,8 @@ hidden=$(git -c core.quotePath=false --attr-source="$BASE" diff --numstat --no-r
 
 # In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
 owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
-touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' | head -5)
+names=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n')
+touched=$({ awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' <<< "$names"; obeyed <<< "$names" || true; } | sort -u | sed -n 1,5p)
 [ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
 [ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
 
