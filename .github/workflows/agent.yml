@@ -1,0 +1,114 @@
+# The mold. Every automation is this workflow plus one small caller file and one prompt.
+# Always two jobs: `think` runs a model and can only read; `act` writes and runs no model.
+#
+#   jobs:
+#     reviewer:
+#       uses: <owner>/.github/.github/workflows/agent.yml@<sha>
+#       with: { name: reviewer, prompt: .github/agents/reviewer.md, writes: "gate", kind: pr, subject: ..., sha: ... }
+#       secrets: inherit
+name: agent
+
+on:
+  workflow_call:
+    inputs:
+      name: { type: string, required: true, description: "Short name; one comment, branch or issue per name" }
+      prompt: { type: string, required: true, description: "Prompt file in the caller, read from its default branch" }
+      writes: { type: string, required: true, description: "What act may do: gate, comment, ask, issue, pr" }
+      kind: { type: string, default: "", description: "pr, issue or empty (schedule)" }
+      subject: { type: string, default: "", description: "Number of the PR or issue, from the event" }
+      sha: { type: string, default: "", description: "Commit under review, from the event" }
+      tools: { type: string, default: "Read,Grep,Glob" }
+      model: { type: string, default: "claude-sonnet-5-6" }
+      effort: { type: string, default: "medium" }
+      max-turns: { type: number, default: 30 }
+      minutes: { type: number, default: 15 }
+      engine: { type: string, default: "claude", description: "File in agent/engines, or none to act without a model" }
+      environment: { type: string, default: "agent", description: "Environment that holds the token; empty for a repository secret" }
+      collect: { type: string, default: "", description: "Script of the caller (default branch) that adds facts before the model runs" }
+      ci: { type: string, default: "ci.yml", description: "Workflow whose result the gate reads" }
+      kick: { type: string, default: "", description: "Without an App token: workflow to start after pushing a branch" }
+      kick-after-merge: { type: string, default: "", description: "Without an App token: workflow to start after merging" }
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: { required: false }
+
+permissions: {}
+
+jobs:
+  think:
+    if: vars.AGENTS_ON != 'false' && inputs.engine != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.minutes }}
+    environment: ${{ inputs.environment }}
+    permissions: { contents: read, pull-requests: read, issues: read, actions: read }
+    env:
+      SUBJECT: ${{ inputs.subject }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: base, persist-credentials: false, ref: "${{ github.event.repository.default_branch }}" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: mold, persist-credentials: false, repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}" }
+      - name: Code under review, as data
+        if: inputs.kind == 'pr'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: head, persist-credentials: false, ref: "${{ inputs.sha }}" }
+      - name: Facts
+        env: { GH_TOKEN: "${{ github.token }}", COLLECT: "${{ inputs.collect }}" }
+        run: |
+          mkdir -p facts answer
+          python3 mold/agent/facts.py
+          if [ -n "$COLLECT" ]; then bash "base/$COLLECT" facts; fi
+      - name: Claude Code (pinned)
+        if: inputs.engine == 'claude'
+        run: npm install -g --silent @anthropic-ai/claude-code@2.1.358
+      - name: Think
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+          PROMPT_FILE: ${{ inputs.prompt }}
+          WORKDIR: ${{ contains(inputs.writes, 'pr') && 'base' || '.' }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.effort }}
+          MAX_TURNS: ${{ inputs.max-turns }}
+          TOOLS: ${{ inputs.tools }}
+          ENGINE: ${{ inputs.engine }}
+        run: bash "mold/agent/engines/$ENGINE.sh"
+      - name: The change, as a patch
+        if: contains(inputs.writes, 'pr')
+        run: |
+          git -C base add -A
+          git -C base diff --cached --binary > answer/change.patch
+          wc -c answer/change.patch
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with: { name: "answer-${{ inputs.name }}", path: answer, if-no-files-found: ignore, retention-days: 14 }
+
+  act:
+    needs: think
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One write at a time per repository: two merges never race.
+    concurrency: { group: "act-${{ github.repository }}", cancel-in-progress: false }
+    permissions: { contents: write, pull-requests: write, issues: write, statuses: write, actions: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: base, persist-credentials: "${{ contains(inputs.writes, 'pr') }}", ref: "${{ github.event.repository.default_branch }}" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: mold, persist-credentials: false, repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with: { name: "answer-${{ inputs.name }}", path: answer }
+      - name: Act
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ inputs.name }}
+          WRITES: ${{ inputs.writes }}
+          SUBJECT: ${{ inputs.subject }}
+          SHA: ${{ inputs.sha }}
+          CI: ${{ inputs.ci }}
+          KICK: ${{ inputs.kick }}
+          KICK_AFTER_MERGE: ${{ inputs.kick-after-merge }}
+          AGENTS_ON: ${{ vars.AGENTS_ON }}
+        run: python3 mold/agent/act.py

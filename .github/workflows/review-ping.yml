@@ -1,0 +1,12 @@
+# A review event runs the pull request's own copy of the workflow, so this one can do nothing.
+# It only finishes, and `reviewer` (which always runs from the default branch) picks it up.
+name: review-ping
+on:
+  pull_request_review:
+    types: [submitted]
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "review submitted"

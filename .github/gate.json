@@ -1,0 +1,8 @@
+{
+  "authors": ["andrade-filipe", "github-actions[bot]"],
+  "bot": "github-actions[bot]",
+  "max_lines": 400,
+  "test_globs": ["tests/*"],
+  "test_decl": "^\\s*def test_",
+  "test_skip": "@unittest\\.skip"
+}

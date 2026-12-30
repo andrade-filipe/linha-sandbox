@@ -1,0 +1,36 @@
+# Checks the default branch after every merge. If it broke, opens the revert by itself; the gate merges it with green CI.
+name: after-merge
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: { group: after-merge, cancel-in-progress: false }
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: ./check.sh
+      - name: Smoke test of what was delivered
+        run: if [ -f smoke.sh ]; then ./smoke.sh; fi
+
+  revert:
+    needs: check
+    if: ${{ failure() && vars.AGENTS_ON != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write, pull-requests: write, issues: write, actions: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: mold, persist-credentials: false }
+      - name: Open the revert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KICK: ci.yml
+        run: python3 mold/agent/revert.py

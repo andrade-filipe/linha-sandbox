@@ -1,0 +1,5 @@
+# What judges the agents: only the owner changes it.
+/.github/ @andrade-filipe
+/agent/ @andrade-filipe
+/check.sh @andrade-filipe
+/AGENTS.md @andrade-filipe

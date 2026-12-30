@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "summary"],
+  "properties": {
+    "decision": {"enum": ["approve", "reject", "ask", "done", "nothing"]},
+    "summary": {"type": "string", "description": "At most three short sentences"},
+    "findings": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line", "problem", "proof"],
+        "properties": {
+          "file": {"type": "string"},
+          "line": {"type": "integer"},
+          "problem": {"type": "string", "description": "What breaks, for which input"},
+          "proof": {"type": "string", "description": "The lines or the values that show it"}
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "recommendation"],
+      "properties": {
+        "text": {"type": "string"},
+        "options": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
+        "recommendation": {"type": "string"}
+      }
+    },
+    "title": {"type": "string"},
+    "body": {"type": "string"}
+  }
+}
