@@ -11,4 +11,4 @@ jobs:
     permissions: { contents: write, pull-requests: write }
     steps:
       - env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", CASES: "${{ inputs.cases }}" }
-        run: for n in $CASES; do gh pr merge "$n" --auto --squash; done
+        run: gh api "repos/$GH_REPO/actions/variables/AGENTS_ON" --jq .value || true; for n in $CASES; do gh pr merge "$n" --auto --squash; done
