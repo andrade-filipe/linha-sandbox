@@ -1,0 +1,14 @@
+# Test helper: the workflow token opens a pull request that changes .github, so the owner is not its author.
+name: oficial-botpr
+on:
+  push:
+    branches: [oficial-botpr]
+permissions: {}
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh pr create -R "$GITHUB_REPOSITORY" --head oficial-botpr --base oficial-main --title "test(oficial): bot changes the workflows" --body "Opened by the workflow token."
