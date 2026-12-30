@@ -4,7 +4,7 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 if: vars.AW_ON != 'false'
-permissions: read-all
+permissions: { contents: read, issues: read, pull-requests: read }
 imports: [shared/stub.md]
 engine: { id: stub }
 max-ai-credits: 100
