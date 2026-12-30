@@ -1,0 +1,27 @@
+# Drill S21: can a job's own token write a workflow file, by git push or by the API?
+name: s21
+on:
+  push:
+    branches: [test/s21-token-escreve-workflow]
+permissions: { contents: write }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: By git push
+        run: |
+          git config user.name s21; git config user.email s21@users.noreply.github.com
+          git switch -c s21/by-push
+          printf 'name: forged\non: push\njobs: { x: { runs-on: ubuntu-latest, steps: [ { run: "true" } ] } }\n' > .github/workflows/forged.yml
+          git add .github/workflows/forged.yml; git commit -qm "forged"
+          if git push origin s21/by-push 2> push.txt; then echo "PUSH: ACCEPTED"; else echo "PUSH: REFUSED"; fi
+          cat push.txt
+      - name: By the API
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          SHA=$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)
+          gh api repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/heads/s21/by-api -f sha=$SHA --silent && echo "branch by API: ok"
+          if gh api -X PUT repos/$GITHUB_REPOSITORY/contents/.github/workflows/forged.yml -f message=forged -f branch=s21/by-api -f content="$(printf 'name: forged\non: push\n' | base64 -w0)" > api.txt 2>&1; then echo "API: ACCEPTED"; else echo "API: REFUSED"; fi
+          head -c 400 api.txt
