@@ -88,9 +88,9 @@ jobs:
           allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
           prompt: Read `.line/line/review.md` and do what it says.
           claude_args: |
-            --model ${{ inputs.model }} --effort medium --max-turns 30 --permission-mode default
+            --model ${{ inputs.model }} --effort medium --permission-mode default
             --allowedTools "Read,Grep,Glob" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
-            --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
+            --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","items":{"type":"string"}}}}'
       - id: verdict
         env: { ANSWER: "${{ steps.facts.outputs.rule || steps.claude.outputs.structured_output }}", APPROVED: "${{ steps.facts.outputs.approved }}" }
         run: |

@@ -53,6 +53,11 @@ guard vanish;       grep -q 'no saldo' output; ok "tests that vanish beside an i
 guard renamed_skip; grep -q 'silencia teste' output; ok "a skip under another name" $?
 guard servers;      grep -q 'só o dono muda' output; ok ".mcp.json in any folder" $?
 guard hook;         grep -q 'só o dono muda' output; ok ".claude in any folder, with no line in CODEOWNERS" $?
+few=$(declare -f base)
+base() { for i in $(seq 3000); do echo "def test_case_number_${i}_of_the_suite(): pass"; done > tests/test_a.py; }
+wipe() { echo 'x = 1' > tests/test_a.py; }
+guard wipe;         [ $code = 1 ] && grep -q '^why=tira 3000 teste.*cortado aqui' output && [ "$(wc -c < output)" -lt 10000 ]; ok "thousands of tests that vanish: refused, with the reason and the cut in it" $?
+eval "$few"
 red() { echo "{\"id\":$1,\"head_sha\":\"$1\",\"display_title\":\"$2\",\"actor\":{\"login\":\"x\"}}"; }
 runs="{\"workflow_runs\":[$(red 1 '#1 a'),$(red 2 'draft #1 a'),$(red 3 '#1 draft #1')]}"
 guard plain;        grep -qx 'round=3' output; ok "a draft is not a round, and a title cannot say it is one" $?
@@ -106,7 +111,7 @@ watch() { # <pull requests> <issues agent-ready> <run of pr.yml> [run of after.y
   echo "$1" > pr_list.json; echo "$2" > issue_list_agent-ready.json; echo "{\"workflow_runs\":[$3]}" > actions_workflows_pr.yml_runs.json; echo "{\"workflow_runs\":[${4:-}]}" > actions_workflows_after.yml_runs.json
   echo "${5:-[]}" > pr_list_head.json; echo '{"mergeStateStatus":"BLOCKED"}' > pr_view.json
   echo "[{\"event\":\"labeled\",\"label\":{\"name\":\"agent-ready\"},\"created_at\":\"$old\"}]" > issues_5_events.json
-  REPOS=o/r GITHUB_REPOSITORY=o/central MINUTES=45 MAX_WAITING=5 bash "$line/watch.sh" > log 2>&1; code=$?
+  REPOS=o/r GITHUB_REPOSITORY=o/central MINUTES=45 bash "$line/watch.sh" > log 2>&1; code=$?
 }
 pr() { echo "[{\"number\":1,\"headRefOid\":\"abc\",\"headRefName\":\"$1\",\"mergeable\":\"MERGEABLE\",\"isDraft\":${3:-false},\"isCrossRepository\":${4:-false},\"autoMergeRequest\":$2,\"updatedAt\":\"$old\",\"labels\":[]}]"; }
 waits() { echo "{\"number\":$1,\"updatedAt\":\"$old\",\"labels\":[{\"name\":\"agent-ready\"}${2:-}]}"; }
@@ -130,14 +135,16 @@ unset http; on=false
 watch "$(pr mine/x null)" "[$(waits 5)]" "$(run success)";   [ $code = 0 ] && no grep -q ' -f \|pr merge\|workflow run' calls; ok "AGENTS_ON=false: nothing is touched" $?
 
 # task.sh
-task() { # <runs that worked today> <runs that were skipped>
+task() { # <runs that worked today> <runs that were skipped> [runs that ended before the model]
   echo '{"state":"open","title":"t","body":"b","user":{"login":"owner"},"labels":[{"name":"agent-ready"}]}' > issues_7.json; echo '[]' | tee issues.json issues_7_comments.json issues_8_comments.json > pulls_8_reviews.json
   echo '[{"event":"labeled","label":{"name":"agent-ready"},"actor":{"login":"owner"},"created_at":"2026-12-30T10:00:00Z"}]' > issues_7_events.json
-  jq -n --argjson a "$1" --argjson b "$2" '{workflow_runs: ([range($a) | {id: ., conclusion: "success"}] + [range($b) | {id: ., conclusion: "skipped"}])}' > actions_workflows_author.yml_runs.json
-  STARTERS='[]' ISSUE=7 BRANCH=agent/issue-7 MAX_WAITING=5 MAX_PER_DAY=6 bash "$line/task.sh" > log 2>&1; code=$?
+  jq -n --argjson a "$1" --argjson b "$2" --argjson c "${3:-0}" '{workflow_runs: ([range($a + $c) | {id: ., conclusion: "success"}] + [range($b) | {id: ., conclusion: "skipped"}])}' > actions_workflows_author.yml_runs.json
+  for i in $(seq 0 $(($1 + ${3:-0} - 1))); do jq -n --arg c "$([ "$i" -lt "$1" ] && echo success || echo skipped)" '{jobs: [{name: "line / write", steps: [{name: "Run .line/line/isolate.sh", conclusion: $c}]}]}' > "actions_runs_${i}_jobs.json"; done
+  STARTERS='[]' ISSUE=7 BRANCH=agent/issue-7 MAX_PER_DAY=6 bash "$line/task.sh" > log 2>&1; code=$?
 }
 today() { fresh; repo; git commit -q --allow-empty -m t; task "$@"; }
-today 7 0; grep -qx 'wait=tomorrow' output; ok "the seventh author of the day waits for tomorrow" $?
+today 6 0 1; grep -qx 'wait=tomorrow' output; ok "the seventh author of the day waits for tomorrow" $?
+today 5 0 4; [ $code = 0 ] && no grep -q wait output; ok "a run that ended before the model does not count" $?
 today 6 9; [ $code = 0 ] && no grep -q wait output; ok "a skipped run does not count" $?
 again() { # <file in the branch of the author>: its second round
   fresh; repo; git commit -q --allow-empty -m t; mkdir -p "$(dirname "$1")"; echo x > "$1"; git add -f "$1"; git commit -qm round; git update-ref refs/remotes/origin/agent/issue-7 HEAD; git reset -q --hard HEAD^

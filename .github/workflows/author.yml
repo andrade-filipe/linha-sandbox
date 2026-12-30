@@ -16,5 +16,5 @@ jobs:
     concurrency: { group: author, queue: max } # one at a time; without `queue`, GitHub cancels who waits
     uses: andrade-filipe/linha-sandbox/.github/workflows/line-author.yml@v3
     permissions: { contents: write, pull-requests: write, issues: write, actions: read, id-token: write }
-    with: { issue: "${{ inputs.issue || github.event.issue.number }}", starters: '["andrade-filipe-bot"]', max_waiting: 50, max_per_day: 300 } # both only here: every push to the line runs the canary, and it opens seven issues
+    with: { issue: "${{ inputs.issue || github.event.issue.number }}", starters: '["andrade-filipe-bot"]', max_per_day: 300 } # only here: every push to the line runs the canary, and it opens seven issues
     secrets: inherit # the only way a called workflow sees the secrets of its environment

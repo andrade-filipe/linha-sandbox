@@ -21,7 +21,7 @@ jq -e .title "$a" > /dev/null 2>&1 || stop "o modelo não respondeu" 1
 safe='gsub("&(?=#|commat)"; "&amp;") | gsub("@"; "@\u200b")' # no text of a model or of a stranger notifies anybody
 title=$(jq -r ".title | $safe | gsub(\"\\\\s+\"; \" \") | .[:200]" "$a")
 { echo "<!-- auto:$CARD -->"
-  jq -r ".body | $safe | .[:60000]" "$a"
+  jq -r ".body | $safe | if length > 60000 then .[:60000] + \"\\n\\n(cortado aqui: o GitHub aceita 65536 caracteres)\" else . end" "$a"
   printf '\n<sub>automação `%s` · [execução](%s)</sub>\n' "$CARD" "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"; } > body.md
 ! grep -q 'sk-ant' body.md || stop "a resposta tinha algo com cara de login e não foi publicada" 1
 { echo "## $title"; cat body.md; } | tee -a "$GITHUB_STEP_SUMMARY"

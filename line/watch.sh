@@ -27,15 +27,16 @@ for GH_REPO in $REPOS; do
   seen=$((seen + 1))
   [ "$on" != false ] || continue
   # Held by the daily limit of the author: goes back on the next day, and it is not a failure.
-  held=$(gh issue list -L 100 -l tomorrow --json number,updatedAt --jq '.[] | "\(.number) \(.updatedAt)"')
+  # -L 100000 below is not a limit: gh wants a number and pages until the list ends.
+  held=$(gh issue list -L 100000 -l tomorrow --json number,updatedAt --jq '.[] | "\(.number) \(.updatedAt)"')
   while read -r n at; do
     [ -n "$n" ] && [ "$(date -d "$at" +%s)" -lt "$(date -d "$(today)" +%s)" ] || continue
     api "issues/$n/labels/tomorrow" -X DELETE && gh workflow run author.yml -f issue="$n" && retried=$((retried + 1))
   done <<< "$held"
   # Nobody arms what Dependabot opens.
   for n in $(gh pr list --app dependabot --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do gh pr merge "$n" --auto --squash; done
-  mute=() dead=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
-  prs=$(gh pr list -B "$default" -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest,isCrossRepository \
+  mute=() dead=()
+  prs=$(gh pr list -B "$default" -L 100000 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest,isCrossRepository \
     --jq '.[] | select(.isCrossRepository | not) | [.number, .headRefOid, .headRefName, .mergeable, (if .isDraft then "draft" else .autoMergeRequest != null end), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   while IFS='|' read -r n sha branch mergeable armed at labels; do
     [ -n "$n" ] && [[ $armed != draft && $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "^${branch#agent/issue-} " <<< "$held" || continue
@@ -57,7 +58,7 @@ for GH_REPO in $REPOS; do
   if [ ${#mute[@]} -ge 3 ]; then one "Vários PRs parados pelo mesmo motivo" "Os checks terminam sem decisão em: ${mute[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
   else for n in "${mute[@]}"; do stuck "$n" retried "os checks terminaram sem decisão duas vezes; costuma ser minuto esgotado, login ou cota"; done; fi
   while IFS='|' read -r n at labels; do
-    [ -n "$n" ] && [ "$waiting" -lt "${MAX_WAITING:-5}" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* && " $labels " != *" tomorrow "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
+    [ -n "$n" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* && " $labels " != *" tomorrow "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
     IFS='|' read -r merged closed < <(gh pr list --head "agent/issue-$n" --state all --json mergedAt,closedAt,isCrossRepository --jq '[.[] | select((.isCrossRepository | not) and .closedAt)] | "\(any(.mergedAt))|\(map(.closedAt) | max // "")"')
     if [ "$merged" = true ]; then gh issue close "$n"; continue; fi
     if [[ -n $closed && $closed > $(api "issues/$n/events" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "agent-ready") | .created_at' | tail -1) ]]; then
@@ -65,7 +66,7 @@ for GH_REPO in $REPOS; do
     fi
     if [[ " $labels " == *" retried "* ]]; then dead+=("$n"); continue; fi
     stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
-  done < <(gh issue list -L 100 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
+  done < <(gh issue list -L 100000 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   if [ ${#dead[@]} -ge 3 ]; then one "Vários autores parados pelo mesmo motivo" "O autor morreu duas vezes em: ${dead[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
   else for n in "${dead[@]}"; do stuck "$n" retried "o autor morreu duas vezes antes de abrir o PR"; done; fi
   if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | (.conclusion // \"success\") != \"success\" and .updated_at < \"$quiet\"")" = true ]; then

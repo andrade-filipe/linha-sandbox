@@ -14,17 +14,18 @@ fi
 at=${at##*$'\t'}
 later=$(
   api "issues/$ISSUE/events" --paginate --jq ".[] | select(.event == \"renamed\" and ($(allowed .actor.login) | not) and .created_at > \"$at\") | .id"
-  gh api graphql -F owner='{owner}' -F repo='{repo}' -F n="$ISSUE" -f query='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){userContentEdits(last:50){nodes{editedAt editor{login}}}}}}' \
-    --jq ".data.repository.issue.userContentEdits.nodes[]? | select(($(allowed .editor.login) | not) and .editedAt > \"$at\") | .editedAt"
+  gh api graphql -F owner='{owner}' -F repo='{repo}' -F n="$ISSUE" -f query='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){userContentEdits(first:100){pageInfo{hasNextPage} nodes{editedAt editor{login}}}}}}' \
+    --jq ".data.repository.issue.userContentEdits | (.nodes[]? | select(($(allowed .editor.login) | not) and .editedAt > \"$at\") | .editedAt), (select(.pageInfo.hasNextPage and (.nodes[-1].editedAt > \"$at\")) | \"mais de 100 edições depois do agent-ready\")" # GitHub lists the newest edit first
 )
 [ -z "$later" ] || { echo "somebody changed the issue after agent-ready: label it again"; exit 1; }
 
 pr=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq 'first(.[] | select(.isCrossRepository | not) | .number) // empty')
-waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
-if [ -z "$pr" ] && [ "$waiting" -ge "$MAX_WAITING" ]; then echo "wait=full" >> "$GITHUB_OUTPUT"; exit 0; fi # the owner is the bottleneck: no new work
-# This run is already in the count. A run that GitHub skipped spent nothing.
-runs=$(api "actions/workflows/author.yml/runs" -X GET -f created=">=$(today)" -f per_page=100 --paginate --jq '.workflow_runs[] | select(.conclusion != "skipped") | .id' | wc -l) # all pages: each comment leaves a skipped run
-if [ "$runs" -gt "$MAX_PER_DAY" ]; then echo "wait=tomorrow" >> "$GITHUB_OUTPUT"; exit 0; fi
+# This run is already in the list. A run that GitHub skipped spent nothing.
+runs=$(api "actions/workflows/author.yml/runs" -X GET -f created=">=$(today)" -f per_page=100 --paginate --jq '.workflow_runs[] | select(.conclusion != "skipped") | .id') # all pages: each comment leaves a skipped run
+if [ "$(wc -l <<< "$runs")" -gt "$MAX_PER_DAY" ]; then # nor did one that was refused or held before the model started: isolate.sh is the last step before it
+  worked=$(for r in $runs; do api "actions/runs/$r/jobs" --jq 'first(.jobs[].steps[]? | select(.name == "Run .line/line/isolate.sh" and .conclusion == "success") | 1)' || exit 1; done | wc -l)
+  if [ "$worked" -ge "$MAX_PER_DAY" ]; then echo "wait=tomorrow" >> "$GITHUB_OUTPUT"; exit 0; fi
+fi
 
 rm -rf .facts && mkdir .facts
 by_people=".[] | select($(allowed .user.login)) | .body // empty"

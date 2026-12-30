@@ -24,10 +24,10 @@ elif [ "$ROUND" -gt 3 ] || { [ -n "$BRAKE" ] && [ "$decision" = approve ]; }; th
   if [ "$CHECK" = failure ]; then
     printf '\n**check** falhou%s:\n~~~~text\n' "$late"
     job=$(api "actions/runs/$GITHUB_RUN_ID/jobs" --jq 'first(.jobs[] | select(.name | endswith("/ check")) | .id)')
-    api "actions/jobs/$job/logs" --allow-escape-sequences | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g; s/\x1b\[[0-9;]*[A-Za-z]//g' | tail -25 | head -c 4000 || echo '(o log não veio)'
+    api "actions/jobs/$job/logs" --allow-escape-sequences | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g; s/\x1b\[[0-9;]*[A-Za-z]//g' | clip 28000 end || echo '(o log não veio)'
     printf '\n~~~~\n'
   fi
-  jq -r 'select(.decision and .decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | head -c 8000
+  jq -r 'select(.decision and .decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | clip 26000 # with the guard's 8000, under the 65536 of a comment
   if [ "$next" = owner ]; then printf '\n@%s, é com você: **aprovar** este commit libera%s.\n' "$OWNER" "${issue:+; para outra tentativa, comente na issue #$issue o que mudar}"
   else printf '\n%s\n' "$next"; fi
 } > body.md

@@ -5,7 +5,6 @@ set -euo pipefail
 out=$RUNNER_TEMP/out && mkdir -p "$out"
 say() { jq -r ".$1 // empty" "$out/answer.json"; }
 case $WAIT in
-  full) api "issues/$ISSUE/comments" -f body="A sua lista está cheia: não comecei. O vigia me chama quando ela baixar." --silent; exit 0 ;;
   tomorrow) api "issues/$ISSUE/comments" -f body="O autor já rodou o teto de hoje. Esta issue fica na fila e o vigia a retoma amanhã; não precisa fazer nada." --silent
     api "issues/$ISSUE/labels" -f 'labels[]=tomorrow' --silent; exit 0 ;;
 esac

@@ -8,7 +8,7 @@ jobs:
   rerun:
     if: github.event.review.state == 'approved' && github.event.review.user.login == github.repository_owner
     runs-on: ${{ inputs.runner_small }}
-    timeout-minutes: 15
+    timeout-minutes: 45 # tem de passar do check (15) mais o review (15), que ele espera
     permissions: { actions: write, pull-requests: write, issues: write }
     env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", PR: "${{ github.event.pull_request.number }}", HEAD: "${{ github.event.review.commit_id }}" }
     steps:

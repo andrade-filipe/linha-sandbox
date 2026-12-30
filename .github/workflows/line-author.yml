@@ -13,8 +13,7 @@ on:
       anthropic_org: { type: string, default: "" }
       app_id: { type: string, default: "" }
       app_bot: { type: string, default: "" }
-      max_waiting: { type: number, default: 5 }
-      max_per_day: { type: number, default: 6 } # runs of the author; over it, the issue waits for tomorrow
+      max_per_day: { type: number, default: 6 } # runs in which the model started; over it, the issue waits for tomorrow. It keeps the quota of the subscription
       hosts: { type: string, default: "[]" } # JSON list: the only addresses the commands of the model may reach
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: { required: false }
@@ -57,7 +56,7 @@ jobs:
       - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed. Before `task`, which may bring the branch of the author
         uses: ./.github/actions/setup
       - id: task
-        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ inputs.max_waiting }}", MAX_PER_DAY: "${{ inputs.max_per_day }}", STARTERS: "${{ inputs.starters }}" }
+        env: { GH_TOKEN: "${{ github.token }}", MAX_PER_DAY: "${{ inputs.max_per_day }}", STARTERS: "${{ inputs.starters }}" }
         run: .line/line/task.sh
       - if: steps.task.outputs.wait == ''
         run: .line/line/isolate.sh
@@ -79,7 +78,7 @@ jobs:
           allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
           prompt: Read `.line/line/author.md` and do what it says.
           claude_args: |
-            --model ${{ inputs.model }} --effort medium --max-turns 80
+            --model ${{ inputs.model }} --effort medium
             --allowedTools "Bash,Read,Grep,Glob,Edit(*),Write(*)" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["title","body","question","recommendation"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"}}}'
       - id: tree # all that runs here after the model. Git would obey what it left in the folder, so git runs in `pack`
@@ -107,7 +106,7 @@ jobs:
         with: { name: tree, path: "${{ runner.temp }}/in" }
       - run: .line/line/pack.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: change, path: "${{ runner.temp }}/out", retention-days: 7 }
+        with: { name: change, path: "${{ runner.temp }}/out" } # o aviso ao dono aponta para este patch: fica o prazo do repositório (90 dias)
 
   deliver:
     needs: [write, pack]

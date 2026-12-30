@@ -26,29 +26,30 @@ silenced='\bimport\b.*\b(skip(If|Unless)?|expectedFailure|xfail)\b|@unittest\.(s
 mine=$(reverse "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
 undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null || true; done | { grep -cxF "$mine" || true; })
 if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
-  # The limit is on code; tests, documents and patches count only in the total.
+  # Both numbers ask the same thing, "can the reviewer read all of it with attention?", and neither is measured
+  # above 459 lines. The first counts code; tests, documents and patches count only in the second.
   read -r code total < <(diff --numstat | awk -F'\t' '{ t += $1 + $2 } $3 !~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)|\.(md|patch|diff)$/ { c += $1 + $2 } END { print c + 0, t + 0 }')
   [ "$code" -le "$MAX_LINES" ] || split="$code linhas de código, limite $MAX_LINES"
   [ "$total" -le "$MAX_TOTAL" ] || split="${split:+$split; }$total linhas ao todo, limite $MAX_TOTAL"
   # A renamed test is the reviewer's business; fewer tests than before is the owner's.
   balance=$(($(lines_with + "$declared" | wc -l) - $(lines_with - "$declared" | wc -l)))
-  gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | head -9 | tr '\r\n' '  ')
+  gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | tr '\r\n' '  ')
   files=$(diff --name-status | awk -F'\t' '$2 ~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)/ { n += ($1 == "A") - ($1 == "D") } END { print n + 0 }')
   if [ "$balance" -lt 0 ]; then why+=("tira $((-balance)) teste(s) no saldo: $gone")
   elif [ "$files" -lt 0 ]; then why+=("apaga arquivo de teste sem outro no lugar")
-  elif [ -n "$gone" ]; then echo "renamed=$gone" >> "$GITHUB_OUTPUT"; fi
-  quiet=$(lines_with + "$silenced" | head -3)
+  elif [ -n "$gone" ]; then echo "renamed=$(clip 8000 <<< "$gone" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"; fi
+  quiet=$(lines_with + "$silenced")
   [ -z "$quiet" ] || why+=("silencia teste: $quiet")
 fi
 
 # One null byte makes git call a file binary: no lines in the count and nothing for the reviewer to read.
-hidden=$(git -c core.quotePath=false --attr-source="$BASE" diff --numstat --no-renames "$BASE...$HEAD" | awk -F'\t' '$1 == "-" && $3 !~ /\.(png|jpe?g|gif|webp|avif|ico|pdf|woff2?|ttf|otf|mp[34]|zip|gz)$/ { print $3 }' | head -5)
+hidden=$(git -c core.quotePath=false --attr-source="$BASE" diff --numstat --no-renames "$BASE...$HEAD" | awk -F'\t' '$1 == "-" && $3 !~ /\.(png|jpe?g|gif|webp|avif|ico|pdf|woff2?|ttf|otf|mp[34]|zip|gz)$/ { print $3 }')
 [ -z "$hidden" ] || why+=("não dá para ler como texto: $hidden")
 
 # In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
 owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
 names=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n')
-touched=$({ awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' <<< "$names"; obeyed <<< "$names" || true; } | sort -u | sed -n 1,5p)
+touched=$({ awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' <<< "$names"; obeyed <<< "$names" || true; } | sort -u)
 [ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
 [ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
 
@@ -65,5 +66,6 @@ brake=$(api "rules/branches/$DEFAULT" --jq '[.[] | select(.type == "pull_request
 [ ${#why[@]} -gt 0 ] || [ -n "$split" ] || [ "$brake" != 0 ] || { echo "guard: ok"; exit 0; }
 if approved; then echo "the owner approved this commit in spite of: ${why[*]} $split brake=$brake"; exit 0; fi
 printf 'split=%s\nbrake=%s\n' "$split" "${brake#0}" | tee -a "$GITHUB_OUTPUT"
-[ ${#why[@]} = 0 ] || echo "why=$(printf '%s; ' "${why[@]}" | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
+# This goes on in a variable (Linux takes 128 KiB) and into the comment (GitHub takes 65536 characters).
+[ ${#why[@]} = 0 ] || echo "why=$(printf '%s; ' "${why[@]}" | clip 8000 | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
 exit 1
