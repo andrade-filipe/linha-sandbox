@@ -1,1 +1,1 @@
-NOTE = "STUB:reject 1798605112"
+NOTE = "note for issue 63"
