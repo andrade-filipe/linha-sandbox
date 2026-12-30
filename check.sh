@@ -3,3 +3,4 @@
 set -euo pipefail
 python3 -m unittest discover -s tests
 if [ -d agent ]; then python3 -m unittest discover -s agent; fi
+# the bot was here
