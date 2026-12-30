@@ -5,5 +5,5 @@ on:
 permissions: {}
 jobs:
   line:
-    uses: andrade-filipe/linha-sandbox/.github/workflows/line-approved.yml@v2
+    uses: andrade-filipe/linha-sandbox/.github/workflows/line-approved.yml@v3
     permissions: { actions: write, pull-requests: write, issues: write }
