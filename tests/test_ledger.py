@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
-from ledger import balance, by_category, parse_line
+from ledger import balance, by_category, largest_expense, parse_line
 
 
 class Ledger(unittest.TestCase):
@@ -19,6 +19,10 @@ class Ledger(unittest.TestCase):
 
     def test_balance(self):
         self.assertEqual(balance([(None, 100, "a"), (None, -30, "b")]), 70)
+
+    def test_largest_expense(self):
+        self.assertEqual(largest_expense([(None, -5, "a"), (None, -30, "b"), (None, 900, "c")]), -30)
+        self.assertEqual(largest_expense([(None, 900, "c")]), 0)
 
     def test_by_category(self):
         self.assertEqual(by_category([(None, 100, "a"), (None, 5, "a"), (None, -30, "b")]), {"a": 105, "b": -30})

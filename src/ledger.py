@@ -14,6 +14,11 @@ def balance(entries):
     return sum(amount for _, amount, _ in entries)
 
 
+def largest_expense(entries):
+    """The most negative amount, or 0 when nothing was spent."""
+    return min((amount for _, amount, _ in entries if amount < 0), default=0)
+
+
 def by_category(entries):
     out = {}
     for _, amount, category in entries:
