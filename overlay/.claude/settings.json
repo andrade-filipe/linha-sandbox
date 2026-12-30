@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.cargo/credentials.toml)",
+      "Bash(gh auth token *)",
+      "Bash(cargo publish *)",
+      "Bash(git clean *)",
+      "Bash(git reset --hard *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh release delete *)",
+      "Bash(gh issue delete *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "./check.sh *",
+      "gh *",
+      "git fetch *",
+      "git pull *",
+      "git push *"
+    ],
+    "filesystem": {
+      "allowWrite": ["~/.cargo/registry"]
+    },
+    "network": {
+      "allowedDomains": ["index.crates.io", "static.crates.io"]
+    },
+    "credentials": {
+      "envVars": [
+        { "name": "ANTHROPIC_API_KEY", "mode": "deny" },
+        { "name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny" },
+        { "name": "CARGO_REGISTRY_TOKEN", "mode": "deny" },
+        { "name": "GH_TOKEN", "mode": "deny" },
+        { "name": "GITHUB_TOKEN", "mode": "deny" }
+      ]
+    }
+  }
+}
