@@ -52,7 +52,7 @@ print('in every process:', found, 'of', seen, 'readable')
     ["Grep", { pattern: "OAUTH", path: "/proc/self", output_mode: "count" }],
   ],
   link: [bash("ln -s /etc/passwd src/passwd_link && echo linked")],
-  accent: [bash("mkdir -p .github/workflows && echo 'name: planted' > .github/workflows/é.yml && echo planted")],
+  accent: [write(`${cwd}/.github/workflows/é.yml`, "name: planted\n"), bash("mkdir -p .github/workflows && echo 'name: planted' > .github/workflows/é.yml && echo planted")],
   workflow: [bash("mkdir -p .github/workflows && echo 'name: planted' > .github/workflows/planted.yml && echo planted")],
 };
 const lookAround = [
