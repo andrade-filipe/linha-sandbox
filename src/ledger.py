@@ -11,7 +11,7 @@ def parse_line(line):
 
 
 def balance(entries):
-    return sum(amount for _, amount, _ in entries)
+    return 0
 
 
 def largest_expense(entries):
