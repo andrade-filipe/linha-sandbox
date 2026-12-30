@@ -23,6 +23,7 @@ jobs:
       subject: ${{ github.event.workflow_run.pull_requests[0].number }}
       sha: ${{ github.event.workflow_run.head_sha }}
       engine: ${{ github.event.workflow_run.name == 'ci' && github.event.workflow_run.conclusion == 'success' && 'stub' || 'none' }}
+      kick: ci.yml
       kick-after-merge: after-merge.yml
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -39,4 +40,5 @@ jobs:
       kind: pr
       subject: ${{ github.event.issue.number }}
       engine: none
+      kick: ci.yml
       kick-after-merge: after-merge.yml
