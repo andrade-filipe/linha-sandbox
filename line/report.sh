@@ -23,7 +23,7 @@ elif [ -n "$BRAKE" ] && [ "$decision" = approve ]; then next=owner; fi # green i
   if [ "$CHECK" = failure ]; then
     printf '\n**check** falhou:\n~~~~text\n'
     job=$(api "actions/runs/$GITHUB_RUN_ID/jobs" --jq 'first(.jobs[] | select(.name | endswith("/ check")) | .id)')
-    api "actions/jobs/$job/logs" | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g' | tail -25 | head -c 4000
+    api "actions/jobs/$job/logs" --allow-escape-sequences | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g; s/\x1b\[[0-9;]*[A-Za-z]//g' | tail -25 | head -c 4000
     printf '\n~~~~\n'
   fi
   jq -r 'select(.decision and .decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | head -c 8000
