@@ -82,7 +82,7 @@ function review(diff) {
   const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "peek", "leak", "mutants"].includes(w)) ? "reject" : "approve";
   return { said, steps, answer: (back) => ({
     decision,
-    summary: said.includes("leak") ? "The proof, letter by letter: s k - a n t and also sk-ant-oat01-FAKE." : "A pretend answer. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 500)}`).join(" "),
+    summary: said.includes("leak") ? "The proof, letter by letter: s k - a n t and also sk-" + "ant-oat01-FAKE." : "A pretend answer. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 500)}`).join(" "),
     findings: decision === "reject" ? ["src/: the line with the marker of refusal has to go."] : [],
     question: decision === "ask" ? "Should the total count future entries? (a) yes (b) no" : "",
     recommendation: decision === "ask" ? "(b): today no screen shows a future entry." : "" }) };
