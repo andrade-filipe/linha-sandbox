@@ -9,3 +9,4 @@ jobs:
     uses: andrade-filipe/linha-sandbox/.github/workflows/line-gate.yml@v2
     permissions: { contents: read, pull-requests: write, issues: write, actions: write, id-token: write }
     secrets: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+# a comment by the robot
