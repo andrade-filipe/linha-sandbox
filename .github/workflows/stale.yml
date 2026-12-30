@@ -4,7 +4,7 @@ name: stale
 on:
   schedule: [{ cron: "41 9 * * *" }]
   workflow_dispatch:
-    inputs: { days: { type: number, default: 14 } }
+    inputs: { days: { type: string, default: "14" } } # a string: the number 0 would count as empty
 permissions: {}
 jobs:
   stale:
