@@ -1,0 +1,31 @@
+# Pretend review: a word added by the diff decides. No model, no secret.
+# REPROVA = reject, QUEBRA = the reviewer crashes, MUDO = it says nothing, anything else = approve.
+name: oficial-review
+on:
+  pull_request:
+    branches: [oficial-main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions: {}
+jobs:
+  oficial-review:
+    if: vars.OFICIAL_OFF != 'true' # the kill switch under test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: "oficial-review-${{ github.event.pull_request.number }}", cancel-in-progress: true }
+    permissions: { contents: read, pull-requests: read }
+    steps:
+      - name: Pretend reviewer
+        id: fake
+        env: { GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}" }
+        run: |
+          added=$(gh pr diff "$PR" -R "$GITHUB_REPOSITORY" | grep '^+' || true)
+          has() { grep -q "$1" <<< "$added"; }
+          if has QUEBRA; then echo "the reviewer crashed"; exit 1; fi
+          if has MUDO; then exit 0; fi
+          decision=approve; if has REPROVA; then decision=reject; fi
+          echo "out={\"decision\":\"$decision\"}" >> "$GITHUB_OUTPUT"
+      - name: Verdict
+        env: { OUT: "${{ steps.fake.outputs.out }}" }
+        run: |
+          echo "answer: ${OUT:-none}"
+          printf '%s' "$OUT" | jq -e '.decision == "approve"' > /dev/null
