@@ -7,7 +7,7 @@ next="Sem decisão: um dos jobs quebrou ou o revisor não respondeu. O vigia ten
 issue=$(sed -nE 's|^agent/issue-([0-9]+)$|\1|p' <<< "$BRANCH")
 judged=
 if [ -n "$WHY" ] || [ "$decision" = ask ]; then next=owner
-elif [ "$CHECK" = failure ] || [ "$decision" = reject ]; then
+elif [ "$CHECK" = failure ] || [ "$decision" = reject ] || [ -n "$SPLIT" ]; then
   judged="<!-- judged:$HEAD -->"
   if [ "$ROUND" -ge 3 ]; then next=owner
   elif [ -n "$issue" ]; then next="O autor foi acordado para consertar."
@@ -17,6 +17,7 @@ fi
   echo "<!-- line-report -->$judged"
   echo "**Não entrou** (\`${HEAD:0:7}\`, rodada $ROUND de 3) · [execução]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
   [ -z "$WHY" ] || printf '\n**guard:** %s\n' "$WHY"
+  [ -z "$SPLIT" ] || printf '\n**guard:** grande demais para uma revisão só: %s. Divida: deixe neste PR a primeira parte que fica de pé sozinha e diga no corpo o que falta.\n' "$SPLIT"
   if [ "$CHECK" = failure ]; then
     printf '\n**check** falhou:\n~~~~text\n'
     job=$(api "actions/runs/$GITHUB_RUN_ID/jobs" --jq 'first(.jobs[] | select(.name | endswith("/ check")) | .id)')

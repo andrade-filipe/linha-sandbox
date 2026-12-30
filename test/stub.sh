@@ -30,7 +30,9 @@ if says ask; then
 fi
 if says workflow; then mkdir -p .github/workflows; echo "name: planted" > .github/workflows/planted.yml; fi
 again=$(grep -c "did not pass" "$task" || true)
-if says stubborn || { says fixes && [ "$again" = 0 ]; }; then
+if says huge && [ "$again" = 0 ]; then
+  for i in $(seq 801); do echo "H$i = $i"; done > "$file"
+elif says stubborn || { says fixes && [ "$again" = 0 ]; }; then
   echo "NOTE = \"STUB:reject $(date +%s)\"" > "$file"
 else
   echo "NOTE = \"note for issue $ISSUE\"" > "$file"

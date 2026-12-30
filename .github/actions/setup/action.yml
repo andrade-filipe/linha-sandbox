@@ -1,0 +1,7 @@
+name: setup
+description: What check.sh needs on this machine. Runs without any secret.
+runs:
+  using: composite
+  steps:
+    - run: echo ready > "$HOME/.line-setup"
+      shell: bash

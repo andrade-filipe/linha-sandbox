@@ -5,6 +5,7 @@ on:
   workflow_call:
     inputs:
       issue: { type: string, required: true }
+      starters: { type: string, default: "[]" } # JSON list: who, besides the owner, may put agent-ready and give instructions; never who may approve
       runner: { type: string, default: ubuntu-latest }
       runner_small: { type: string, default: ubuntu-slim }
       model: { type: string, default: claude-sonnet-5-6 }
@@ -25,6 +26,7 @@ env:
   BRANCH: agent/issue-${{ inputs.issue }}
 jobs:
   write:
+    if: github.event_name == 'workflow_dispatch' || github.event.sender.login == github.repository_owner || contains(fromJSON(inputs.starters), github.event.sender.login)
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     permissions: { contents: read, issues: read, pull-requests: read, id-token: write }
@@ -37,15 +39,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - id: task
-        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ inputs.max_waiting }}" }
+        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ inputs.max_waiting }}", STARTERS: "${{ inputs.starters }}" }
         run: .line/line/task.sh
+      - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed
+        uses: ./.github/actions/setup
       - id: stub
         if: vars.MODEL_STUB == 'true' && steps.task.outputs.busy != 'true'
         run: .line/test/stub.sh write
       - id: claude
         if: vars.MODEL_STUB != 'true' && steps.task.outputs.busy != 'true'
+        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" } # the commands of the model do not see the login
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
+          allowed_non_write_users: ${{ github.repository_owner }} # opens nothing new; it makes the action install bubblewrap, without which /proc still shows the login
           anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
           anthropic_organization_id: ${{ inputs.anthropic_org }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -61,6 +67,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out" && jq -e . <<< "$ANSWER" > "$RUNNER_TEMP/out/answer.json"
           git add -A -- . ':(exclude).line' ':(exclude).facts'
           git diff --cached --binary --no-renames "$SHA" > "$RUNNER_TEMP/out/change.patch"
+          if grep -rq 'sk-ant-[a-z]*[0-9]' "$RUNNER_TEMP/out"; then echo "a login is in the patch: nothing is published"; exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: change, path: "${{ runner.temp }}/out", retention-days: 7 }
 

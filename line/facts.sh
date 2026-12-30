@@ -4,8 +4,17 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
 [ "$CHECK" = success ] || { echo "check is red: no model is called"; exit 1; }
-if approved; then echo "approved=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+if approved; then printf 'approved=true\nsettled=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
 [ "$ROUND" -le 3 ] || { echo "three rounds are over: only the owner's approval counts now"; exit 1; }
+if [ -n "$UPDATE" ]; then # Dependabot: its runs have no login for the model, so a rule answers
+  [ "$GUARD" = success ] || { echo "guard is red"; exit 1; }
+  others=$(api "pulls/$PR/commits" --paginate --jq '.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not)) | .sha')
+  files=$(git diff --name-only --no-renames "$BASE...$HEAD" | grep -vE '(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|uv\.lock|requirements[^/]*\.txt|go\.(mod|sum))$' || true)
+  d=ask; if [[ -z $others$files && $UPDATE =~ semver-(patch|minor)$ ]]; then d=approve; fi
+  jq -nr --arg d $d --arg u "$UPDATE" '"settled=true\nrule=" + ({decision: $d, summary: "Dependabot, por regra: \($u).", findings: [], question: "Aceita esta atualização de dependência?", recommendation: "Ler as notas da versão antes: não é patch nem minor só de dependência."} | tojson)' >> "$GITHUB_OUTPUT"
+  exit 0
+fi
 rm -rf .facts && mkdir .facts
 api "pulls/$PR" --jq '"# " + .title + "\n\n" + (.body // "")' > .facts/pull-request.md
+[ -z "$RENAMED" ] || printf '\n\nTests that disappeared or changed name (check that each one still exists): %s\n' "$RENAMED" >> .facts/pull-request.md
 git diff --no-renames "$BASE...$HEAD" > .facts/change.diff

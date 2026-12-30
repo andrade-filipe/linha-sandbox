@@ -24,6 +24,8 @@ for GH_REPO in $REPOS; do
   mute=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
   prs=$(gh pr list -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest \
     --jq '.[] | [.number, .headRefOid, .headRefName, .mergeable, (.isDraft or .autoMergeRequest == null), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
+  # Nobody arms what Dependabot opens.
+  for n in $(gh pr list --app dependabot --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do gh pr merge "$n" --auto --squash; done
   while IFS='|' read -r n sha branch mergeable skip at labels; do
     [ -n "$n" ] && [ "$skip" = false ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] || continue
     IFS='|' read -r run conclusion < <(api "actions/workflows/pr.yml/runs?event=pull_request&head_sha=$sha" --jq '.workflow_runs[0] | select(.) | "\(.id)|\(.conclusion)"')
@@ -39,6 +41,7 @@ for GH_REPO in $REPOS; do
   else for n in "${mute[@]}"; do stuck "$n" retried "os checks terminaram sem decisão duas vezes; costuma ser minuto esgotado, login ou cota"; done; fi
   while IFS='|' read -r n at labels; do
     [ -n "$n" ] && [ "$waiting" -lt "${MAX_WAITING:-5}" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
+    if [ -n "$(gh pr list --head "agent/issue-$n" --state merged --json number --jq '.[].number')" ]; then gh issue close "$n"; continue; fi
     stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
   done < <(gh issue list -L 100 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | .conclusion == \"failure\" and .updated_at < \"$quiet\"")" = true ]; then

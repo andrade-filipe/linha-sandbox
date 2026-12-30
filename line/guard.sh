@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The rules without a model. Everything it finds waits for the owner, whose approval of this commit overrides it.
+# The rules without a model. `why` waits for the owner; `split` (size) goes back to the author. The owner's approval of this commit overrides both.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
@@ -8,7 +8,7 @@ set -euo pipefail
 round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .head_sha] | unique | length + 1")
 echo "round=$round" | tee -a "$GITHUB_OUTPUT"
 
-why=()
+why=() split=
 # Attributes come from the base, so a pull request cannot declare its own files as generated.
 diff() { git --attr-source="$BASE" diff --no-renames --no-ext-diff --no-color "$@" "$BASE...$HEAD" -- . ':(exclude,attr:linguist-generated)' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum'; }
 lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -P "$2" || true; } | sort; }
@@ -21,10 +21,15 @@ undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^"
 if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
   # The limit is on code; tests, documents and patches count only in the total.
   read -r code total < <(diff --numstat | awk -F'\t' '{ t += $1 + $2 } $3 !~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)|\.(md|patch|diff)$/ { c += $1 + $2 } END { print c + 0, t + 0 }')
-  [ "$code" -le "$MAX_LINES" ] || why+=("muda $code linhas de código e o limite é $MAX_LINES")
-  [ "$total" -le "$MAX_TOTAL" ] || why+=("muda $total linhas ao todo e o limite é $MAX_TOTAL")
-  gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | head -3)
-  [ -z "$gone" ] || why+=("remove teste: $gone")
+  [ "$code" -le "$MAX_LINES" ] || split="$code linhas de código, limite $MAX_LINES"
+  [ "$total" -le "$MAX_TOTAL" ] || split="${split:+$split; }$total linhas ao todo, limite $MAX_TOTAL"
+  # A renamed test is the reviewer's business; fewer tests than before is the owner's.
+  balance=$(($(lines_with + "$declared" | wc -l) - $(lines_with - "$declared" | wc -l)))
+  gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | head -9 | tr '\r\n' '  ')
+  files=$(diff --name-status | awk -F'\t' '$2 ~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)/ { n += ($1 == "A") - ($1 == "D") } END { print n + 0 }')
+  if [ "$balance" -lt 0 ]; then why+=("tira $((-balance)) teste(s) no saldo: $gone")
+  elif [ "$files" -lt 0 ]; then why+=("apaga arquivo de teste sem outro no lugar")
+  elif [ -n "$gone" ]; then echo "renamed=$gone" >> "$GITHUB_OUTPUT"; fi
   quiet=$(lines_with + "$silenced" | head -3)
   [ -z "$quiet" ] || why+=("silencia teste: $quiet")
 fi
@@ -37,10 +42,12 @@ touched=$(git diff --name-only --no-renames "$BASE...$HEAD" | awk -v owned="$own
 cd "$(mktemp -d)" # gitleaks reads its settings from the current folder, and those must not be the pull request's
 curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o g.tgz
 echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
-git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum' | { grep '^+' || true; } |
-  ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
+added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum' | { grep '^+' || true; })
+# gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
+{ ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -q 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
 
-[ ${#why[@]} -gt 0 ] || { echo "guard: ok"; exit 0; }
-if approved; then echo "the owner approved this commit in spite of: ${why[*]}"; exit 0; fi
-echo "why=$(printf '%s; ' "${why[@]}" | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
+[ ${#why[@]} -gt 0 ] || [ -n "$split" ] || { echo "guard: ok"; exit 0; }
+if approved; then echo "the owner approved this commit in spite of: ${why[*]} $split"; exit 0; fi
+echo "split=$split" | tee -a "$GITHUB_OUTPUT"
+[ ${#why[@]} = 0 ] || echo "why=$(printf '%s; ' "${why[@]}" | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
 exit 1

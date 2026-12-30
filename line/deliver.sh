@@ -8,6 +8,7 @@ if [ "$(say busy)" = true ]; then api "issues/$ISSUE/comments" -f body="A sua li
 ask=$(say question)
 if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask="O autor terminou sem mudar nada. O que falta na issue?"; fi
 if [ -z "$ask" ]; then
+  if grep -q 'sk-ant-[a-z]*[0-9]' "$out/change.patch"; then echo "a login is in the patch"; exit 1; fi
   git apply --index "$out/change.patch"
   if git diff --cached --name-only --no-renames | grep -i '^\.github/' > "$out/owned"; then ask="O patch mexe em .github/ e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
 fi

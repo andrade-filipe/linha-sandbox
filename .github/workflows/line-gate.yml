@@ -10,8 +10,8 @@ on:
       anthropic_rule: { type: string, default: "" }
       anthropic_org: { type: string, default: "" }
       app_bot: { type: string, default: "" }
-      max_lines: { type: number, default: 400 }
-      max_total: { type: number, default: 1500 }
+      max_lines: { type: number, default: 800 }
+      max_total: { type: number, default: 3000 }
     secrets: { CLAUDE_CODE_OAUTH_TOKEN: { required: false } }
 permissions: {}
 env:
@@ -30,13 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed
+        uses: ./.github/actions/setup
       - run: ./check.sh
 
   guard:
     runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     permissions: { contents: read, pull-requests: read, actions: read }
-    outputs: { why: "${{ steps.guard.outputs.why }}", round: "${{ steps.guard.outputs.round }}" }
+    outputs: { why: "${{ steps.guard.outputs.why }}", split: "${{ steps.guard.outputs.split }}", renamed: "${{ steps.guard.outputs.renamed }}", round: "${{ steps.guard.outputs.round }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0, persist-credentials: false }
@@ -58,15 +60,19 @@ jobs:
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
+      - id: deps
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - id: facts
-        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}" }
+        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
         run: .line/line/facts.sh
       - id: stub # the pretend model; its file exists only in the sandbox, so anywhere else this step fails
-        if: vars.MODEL_STUB == 'true' && steps.facts.outputs.approved != 'true'
+        if: vars.MODEL_STUB == 'true' && steps.facts.outputs.settled != 'true'
         run: .line/test/stub.sh review
       - id: claude
-        if: vars.MODEL_STUB != 'true' && steps.facts.outputs.approved != 'true'
+        if: vars.MODEL_STUB != 'true' && steps.facts.outputs.settled != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" }
         with:
           anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
           anthropic_organization_id: ${{ inputs.anthropic_org }}
@@ -79,7 +85,7 @@ jobs:
             --allowedTools "Read,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
       - id: verdict
-        env: { ANSWER: "${{ steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", APPROVED: "${{ steps.facts.outputs.approved }}" }
+        env: { ANSWER: "${{ steps.facts.outputs.rule || steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", APPROVED: "${{ steps.facts.outputs.approved }}" }
         run: |
           if [ "$APPROVED" = true ]; then echo "the owner approved this commit"; exit 0; fi
           echo "answer=$(jq -c . <<< "$ANSWER")" >> "$GITHUB_OUTPUT"
@@ -94,5 +100,5 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
-      - env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", WHY: "${{ needs.guard.outputs.why }}", ROUND: "${{ needs.guard.outputs.round }}", ANSWER: "${{ needs.review.outputs.answer }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", WHY: "${{ needs.guard.outputs.why }}", SPLIT: "${{ needs.guard.outputs.split }}", ROUND: "${{ needs.guard.outputs.round }}", ANSWER: "${{ needs.review.outputs.answer }}" }
         run: .line/line/report.sh
