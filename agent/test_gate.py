@@ -3,6 +3,7 @@ import copy
 import unittest
 
 from gate import decide, owned, owner_patterns
+from gh import digest
 
 RULES = {
     "authors": ["andrade-filipe", "github-actions[bot]"],
@@ -101,6 +102,14 @@ class Gate(unittest.TestCase):
         f = touching("tests/test_a.py", "removed", None)
         self.assertEqual(case(revert=True, verdict=None, files=f)["next"], "merge")
         self.assertEqual(case(revert=True, ci={"conclusion": "failure"})["state"], "failure")
+
+    def test_digest_survives_a_moved_base_but_not_a_changed_line(self):
+        f = lambda patch: [{"path": "src/a.py", "status": "modified", "patch": patch}]
+        here, moved = f("@@ -1,2 +1,2 @@ def a\n-x\n+y"), f("@@ -91,2 +95,2 @@ def b\n-x\n+y")
+        self.assertEqual(digest(here), digest(moved))
+        self.assertNotEqual(digest(here), digest(f("@@ -1,2 +1,2 @@ def a\n-x\n+z")))
+        binary = lambda blob: [{"path": "a.png", "status": "added", "patch": None, "blob": blob}]
+        self.assertNotEqual(digest(binary("1")), digest(binary("2")))
 
     def test_codeowners(self):
         pats = owner_patterns("# comment\n/.github/ @me\ncheck.sh @me\nCargo.* @me # deps\n")

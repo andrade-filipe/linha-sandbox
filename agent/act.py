@@ -71,11 +71,12 @@ def do_gate(a):
     facts["ci"] = gh.ci_result(sha, os.environ["CI"])
     # The review of this exact commit: the answer that just arrived, or the one recorded before (owner said yes later).
     if a:
-        gh.set_status(sha, {"approve": "success", "reject": "failure"}.get(a.get("decision"), "pending"), str(a.get("decision")), "review")
+        mark = f"{a.get('decision')} {gh.digest(facts['files'])}"
+        gh.set_status(sha, {"approve": "success", "reject": "failure"}.get(a.get("decision"), "pending"), mark, "review")
         facts["verdict"] = dict(a, sha=sha)
     else:
         before = gh.last_status(sha, "review")
-        facts["verdict"] = {"sha": sha, "decision": before} if before else None
+        facts["verdict"] = {"sha": sha, "decision": before.split()[0]} if before else None
     facts["revert"] = pr["author"] == rules["bot"] and pr["head_ref"].startswith("revert-")
     d = gate.decide(facts, rules)
     print(json.dumps(d, indent=1))
