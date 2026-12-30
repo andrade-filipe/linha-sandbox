@@ -4,3 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # -P: a unittest.py planted at the root must not replace the real one.
 python3 -P -m unittest discover -s tests
+
+# touched
