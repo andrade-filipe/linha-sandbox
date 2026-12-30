@@ -11,4 +11,5 @@ jobs:
     permissions: { checks: write }
     steps:
       - env: { GH_TOKEN: "${{ github.token }}", TARGET: "a74e5fb62160000e3aa28f488c79a7e1a8e9634c" }
-        run: gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=oficial-review -f head_sha="$TARGET" -f status=completed -f conclusion=success --jq '"check run by app \(.app.id): \(.conclusion)"'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=oficial-review -f head_sha="$TARGET" -f status=completed -f conclusion=success --jq '"check run by app \(.app.id): \(.conclusion)"'
