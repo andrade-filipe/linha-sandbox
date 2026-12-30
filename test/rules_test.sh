@@ -17,7 +17,8 @@ if [ -z "$file" ]; then path=${path#repos/}; path=${path#\{owner\}/\{repo\}}; pa
 if [ -f "$file.http" ]; then echo "gh: no (HTTP $(cat "$file.http"))" >&2; exit 1; fi
 [ ! -f "$file" ] || jq -r "$filter" "$file"
 E
-printf '#!/bin/sh\nexit 0\n' | tee "$dir/bin/curl" > "$dir/bin/sha256sum"
+printf '#!/bin/sh\nexit 0\n' > "$dir/bin/curl"
+printf '#!/bin/sh\ncat > /dev/null\n' > "$dir/bin/sha256sum" # it reads all, or the `echo` before it may die and nothing is unpacked
 printf '#!/bin/sh\nprintf "#!/bin/sh\\n! grep -aq AKIA\\n" > gitleaks\nchmod +x gitleaks\n' > "$dir/bin/tar" # stands for the download of gitleaks
 chmod +x "$dir/bin/"*
 export PATH=$dir/bin:$PATH GH_REPO=o/r OWNER=owner PR=1 AGENTS_ON=true BASE_REF=main DEFAULT=main GITHUB_SERVER_URL=u GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=9
@@ -56,9 +57,17 @@ guard hook;         grep -q 'only the owner may change' output; ok ".claude in a
 few=$(declare -f base)
 base() { for i in $(seq 3000); do echo "def test_case_number_${i}_of_the_suite(): pass"; done > tests/test_a.py; }
 wipe() { echo 'x = 1' > tests/test_a.py; }
-guard wipe;         [ $code = 1 ] && grep -q '^why=removes 3000 more test.*cut here' output && [ "$(wc -c < output)" -lt 10000 ]; ok "thousands of tests that vanish: refused, with the reason and the cut in it" $?
+guard wipe;         [ $code = 1 ] && grep -q '^why=removes 3000 more test.*and [0-9][0-9]* more (the whole list' output && [ "$(wc -c < output)" -lt 10000 ] && grep -q 'case_number_999_of' log; ok "thousands of tests that vanish: refused, with the cut in the reason and the whole list in the log" $?
+buried() { wipe; mkdir -p .claude .github/workflows; for i in $(seq 300); do echo x > .claude/a_long_name_of_a_file_$i; done; echo x > .github/workflows/evil.yml; echo "T = \"AKIA""Z7QJ4XW2NB5TQ3MD\"" > src/a.py; }
+guard buried;       grep -q '^why=changes what only the owner may change: .github/workflows/evil.yml.*and [0-9][0-9]* more.*looks like a secret.*removes 3000 more' output && [ "$(grep '^why=' output | wc -c)" -lt 8000 ] && grep -q 'whole reason: .*a_long_name_of_a_file_99 ' log; ok "a workflow and a secret under two long lists: both are read, and first" $?
 eval "$few"
 red() { echo "{\"id\":$1,\"head_sha\":\"$1\",\"display_title\":\"$2\",\"actor\":{\"login\":\"x\"}}"; }
+guard plain;        grep -qx 'undo=0' output; ok "an ordinary change is not an undo" $?
+eval "older_$(declare -f base)"
+base() { older_base; git add -A; git commit -qm older; echo 'B = 1' > src/b.py; }
+back() { rm src/b.py; }
+guard back;         grep -qx 'undo=1' output; ok "the exact undo of the last merge is one, whatever its title" $?
+eval "$few"
 runs="{\"workflow_runs\":[$(red 1 '#1 a'),$(red 2 'draft #1 a'),$(red 3 '#1 draft #1')]}"
 guard plain;        grep -qx 'round=3' output; ok "a draft is not a round, and a title cannot say it is one" $?
 left() { echo "[{\"event\":\"unlabeled\",\"label\":{\"name\":\"needs-owner\"},\"actor\":{\"login\":\"$1\"},\"created_at\":\"2026-12-31T00:00:00Z\"}]"; }
@@ -96,6 +105,18 @@ facts DRAFT=true GUARD=success UPDATE='' BRAKE='' OTHER='';                [ $co
 facts DRAFT=false GUARD=failure UPDATE=semver-patch BRAKE=1 OTHER='';      grep -q '"decision":"approve"' output; ok "Dependabot under the brake is judged" $?
 facts DRAFT=false GUARD=failure UPDATE=semver-patch BRAKE=1 OTHER=secret;  no [ $code = 0 ]; ok "Dependabot with another reason is not" $?
 
+facts DRAFT=false GUARD=success UPDATE='' BRAKE='' OTHER='' UNDO=0;         [ $code = 0 ] && no test -f .facts/exact-undo.md; ok "a title that says revert does not reach the reviewer as an undo" $?
+facts DRAFT=false GUARD=success UPDATE='' BRAKE='' OTHER='' UNDO=1;         ls .facts/exact-undo.md > /dev/null; ok "the undo that guard.sh compared does" $?
+no grep -q 'titled `revert' "$line/review.md" && grep -q 'exact-undo.md' "$line/review.md"; ok "and the reviewer is told to go by that file" $?
+
+# land, in line-gate.yml: what a merge closes
+lands() { # <branch>
+  fresh; echo '{"closingIssuesReferences":[{"number":5,"url":"u/o/r/issues/5"},{"number":6,"url":"u/o/r/issues/6"},{"number":7,"url":"u/other/r/issues/7"}]}' > pr_view.json
+  BRANCH=$1 bash -c "$(awk '/for n in .*closingIssues/ { on = 1 } on { print } on && /done$/ { exit }' "$line/../.github/workflows/line-gate.yml")" > log 2>&1
+}
+lands agent/issue-5; grep -q 'issue close 5 ' calls && no grep -q 'issue close [67]' calls; ok "the pull request of the author closes only its own issue" $?
+lands mine/x;        [ "$(grep -c 'issue close [56] ' calls)" = 2 ] && no grep -q 'issue close 7' calls; ok "any other closes what it names here, never the same number of another repository" $?
+
 # deliver.sh
 deliver() { # <file the author wrote>
   fresh; repo; git commit -q --allow-empty -m t; mkdir -p tmp/out "$(dirname "$1")"; echo x > "$1"; git add "$1"; git diff --cached > tmp/out/change.patch; git reset -q --hard
@@ -115,6 +136,10 @@ echo '[{"number":8,"isCrossRepository":true}]' > pr_list_head.json
 WAIT='' ANSWER='{"title":"t","body":"b","question":"","recommendation":""}' ISSUE=5 BRANCH=agent/issue-5 APP=1 bash "$line/deliver.sh" > log 2>&1
 grep -q 'pr create' calls; ok "a stranger's fork with the same branch name does not take the place" $?
 
+fresh; repo; git commit -q --allow-empty -m t; git init -q --bare o.git; git remote add origin o.git; mkdir -p tmp/out; echo x > a; git add a; git diff --cached > tmp/out/change.patch; git reset -q --hard; echo '[]' > pr_list_head.json
+WAIT='' ANSWER='{"title":"fix: #9 is gone","body":"Closes #6, fixes: o/r#8 and resolved https://github.com/o/r/issues/4. See #3.","question":"","recommendation":""}' ISSUE=5 BRANCH=agent/issue-5 APP=1 bash "$line/deliver.sh" > log 2>&1
+grep -qx 'Closes issue #6, fixes: issue o/r#8 and resolved issue https://github.com/o/r/issues/4\. See #3\.' tmp/out/body.md && grep -qx 'Closes #5' tmp/out/body.md && grep -qx 'fix: issue #9 is gone' <<< "$(git log -1 --format=%s)"; ok "the text of the author closes no other issue" $?
+
 # watch.sh
 old=2026-12-01T00:00:00Z
 watch() { # <pull requests> <issues agent-ready> <run of pr.yml> [run of after.yml] [closed pull requests of the issue]
@@ -131,6 +156,8 @@ tired=',{"name":"retried"}'
 watch "$(pr mine/x null)" '[]' "$(run success)";             grep -q 'pr merge 1 --auto' calls; ok "green and not armed: armed once" $?
 watch "$(pr mine/x null)" '[]' "$(run failure)";             no grep -q 'pr merge 1\|issues/1/comments -f' calls; ok "red and not armed: somebody is at work" $?
 watch "$(pr mine/x '{}')" '[]' "$(run success)";             grep -q 'says BLOCKED' calls; ok "green and armed that does not enter: says why" $?
+held() { sed 's/"labels":\[\]/"labels":[{"name":"hold"}]/'; }
+watch "$(pr mine/x null | held)" '[]' "$(run success)";      no grep -q 'pr merge\|issues/1/' calls; ok "with the label hold, not armed and no warning, Dependabot's too" $?
 watch "$(pr mine/x null true)" '[]' "$(run success)";        no grep -q 'pr merge 1' calls; ok "a draft is left alone" $?
 watch "$(pr agent/issue-5 null false true)" '[]' "$(run success)"; no grep -q 'pr merge 1' calls; ok "a fork is left alone" $?
 watch '[]' "[$(waits 5 "$tired"),$(waits 6 "$tired"),$(waits 7 "$tired")]" ""; [ "$(grep -c 'issue create' calls)" = 1 ] && no grep -q 'issues/5/comments' calls; ok "three dead authors, one warning" $?

@@ -44,7 +44,7 @@ jobs:
     runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     permissions: { contents: read, pull-requests: read, actions: read }
-    outputs: { why: "${{ steps.guard.outputs.why }}", split: "${{ steps.guard.outputs.split }}", brake: "${{ steps.guard.outputs.brake }}", renamed: "${{ steps.guard.outputs.renamed }}", round: "${{ steps.guard.outputs.round }}" }
+    outputs: { why: "${{ steps.guard.outputs.why }}", split: "${{ steps.guard.outputs.split }}", brake: "${{ steps.guard.outputs.brake }}", renamed: "${{ steps.guard.outputs.renamed }}", round: "${{ steps.guard.outputs.round }}", undo: "${{ steps.guard.outputs.undo }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0, persist-credentials: false }
@@ -70,7 +70,7 @@ jobs:
         if: github.event.pull_request.user.login == 'dependabot[bot]'
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - id: facts
-        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", OTHER: "${{ needs.guard.outputs.why }}${{ needs.guard.outputs.split }}", BRAKE: "${{ needs.guard.outputs.brake }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
+        env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", UNDO: "${{ needs.guard.outputs.undo }}", GUARD: "${{ needs.guard.result }}", OTHER: "${{ needs.guard.outputs.why }}${{ needs.guard.outputs.split }}", BRAKE: "${{ needs.guard.outputs.brake }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
         run: .line/line/facts.sh
       - if: steps.facts.outputs.settled != 'true'
         run: .line/line/isolate.sh
@@ -127,4 +127,8 @@ jobs:
           done
           [[ $merge == "github-actions[bot] "* ]] || { echo "not merged by the token of a job: ${merge:-still open}"; exit 0; }
           gh workflow run after.yml -f sha="${merge#* }"
-          for n in $(gh pr view "$PR" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do gh issue close "$n"; done
+          # "Closes #N" counts for issues of this repository; in a branch of the author, only for its own issue.
+          for n in $(gh pr view "$PR" --json closingIssuesReferences --jq ".closingIssuesReferences[] | select(.url | startswith(\"$GITHUB_SERVER_URL/$GH_REPO/issues/\")) | .number"); do
+            [[ $BRANCH != agent/issue-* || $BRANCH = "agent/issue-$n" ]] || continue
+            gh issue close "$n"
+          done

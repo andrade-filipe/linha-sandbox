@@ -32,7 +32,8 @@ jobs:
     permissions: { contents: read, issues: read, pull-requests: read, actions: read, checks: read, statuses: read }
     steps:
       - { uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1, with: { persist-credentials: false } } # v7.0.1
-      - env: { GH_TOKEN: "${{ github.token }}", CARD: "${{ matrix.c.card }}", ERROR: "${{ matrix.c.error }}", SCRIPT: "${{ matrix.c.sh }}", NUMBER: "${{ matrix.c.number }}", CUT: "${{ needs.pick.outputs.cut }}" }
+      # A card that wakes the author by itself reads nothing from GitHub: cards.py says no, and here it has no login either.
+      - env: { GH_TOKEN: "${{ matrix.c.label != 'agent-ready' && github.token || '' }}", CARD: "${{ matrix.c.card }}", ERROR: "${{ matrix.c.error }}", SCRIPT: "${{ matrix.c.sh }}", NUMBER: "${{ matrix.c.number }}", CUT: "${{ needs.pick.outputs.cut }}" }
         run: |
           [ -z "$ERROR" ] || { echo "$CARD: $ERROR" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           bash -euo pipefail -c "$SCRIPT" > "$RUNNER_TEMP/facts.txt"
@@ -59,9 +60,10 @@ jobs:
         run: gh api "$SOURCE" -H "Accept:application/vnd.github.raw" > "$RUNNER_TEMP/cards-fake.mjs" && node "$RUNNER_TEMP/cards-fake.mjs" start
       - id: claude
         if: steps.facts.outputs.found
-        env: { ANTHROPIC_BASE_URL: "${{ steps.fake.outputs.url }}" }
+        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", ANTHROPIC_BASE_URL: "${{ steps.fake.outputs.url }}" }
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
           anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
           anthropic_organization_id: ${{ inputs.anthropic_org }}
           claude_code_oauth_token: ${{ steps.fake.outputs.url && 'the-fake-needs-no-login' || secrets.CLAUDE_CODE_OAUTH_TOKEN }}

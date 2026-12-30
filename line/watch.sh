@@ -35,13 +35,13 @@ for entry in $REPOS; do # owner/name, or owner/name:pt where people read Portugu
     [ -n "$n" ] && [ "$(date -d "$at" +%s)" -lt "$(date -d "$(today)" +%s)" ] || continue
     api "issues/$n/labels/tomorrow" -X DELETE && gh workflow run author.yml -f issue="$n" && retried=$((retried + 1))
   done <<< "$held"
-  # Nobody arms what Dependabot opens.
-  for n in $(gh pr list --app dependabot --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do gh pr merge "$n" --auto --squash; done
+  # Nobody arms what Dependabot opens. The label `hold` keeps this script away from a pull request left open on purpose.
+  for n in $(gh pr list --app dependabot --json number,autoMergeRequest,labels --jq '.[] | select(.autoMergeRequest == null and all(.labels[]; .name != "hold")) | .number'); do gh pr merge "$n" --auto --squash; done
   mute=() dead=()
   prs=$(gh pr list -B "$default" -L 100000 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest,isCrossRepository \
     --jq '.[] | select(.isCrossRepository | not) | [.number, .headRefOid, .headRefName, .mergeable, (if .isDraft then "draft" else .autoMergeRequest != null end), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   while IFS='|' read -r n sha branch mergeable armed at labels; do
-    [ -n "$n" ] && [[ $armed != draft && $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "^${branch#agent/issue-} " <<< "$held" || continue
+    [ -n "$n" ] && [[ $armed != draft && $at < $quiet && " $labels " != *" needs-owner "* && " $labels " != *" hold "* ]] && ! grep -q "^${branch#agent/issue-} " <<< "$held" || continue
     IFS='|' read -r run conclusion < <(api "actions/workflows/pr.yml/runs?event=pull_request&head_sha=$sha" --jq '.workflow_runs[0] | select(.) | "\(.id)|\(.conclusion)"')
     # Not armed and not green: somebody is still working on it. The line arms its own.
     [[ $armed = true || ${conclusion:-} = success || $branch =~ ^(agent/issue|revert)- ]] || continue

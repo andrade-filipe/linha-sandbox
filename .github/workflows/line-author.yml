@@ -108,7 +108,7 @@ jobs:
         with: { name: tree, path: "${{ runner.temp }}/in" }
       - run: .line/line/pack.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: change, path: "${{ runner.temp }}/out" } # the question to the owner links to this patch: it lives as long as the repository says (90 days)
+        with: { name: change, path: "${{ runner.temp }}/out", retention-days: 7 } # in a public repository anybody can download it
 
   deliver:
     needs: [write, pack]

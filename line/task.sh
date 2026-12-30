@@ -6,8 +6,10 @@ people=$(jq -nc --arg o "$OWNER" --argjson s "$STARTERS" '[$o] + $s') # who may 
 allowed() { echo "($1 as \$w | $people | index(\$w))"; }
 at=$(api "issues/$ISSUE/events" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "agent-ready") | [.actor.login, .created_at] | @tsv' | tail -1)
 by=${at%%$'\t'*} card=
+# Once, after the label and before the list of edits: what the author reads is the text that was checked, and an edit that comes later stays out of it.
+issue=$(api "issues/$ISSUE")
 if [ "$by" = "github-actions[bot]" ]; then # a card asked. The owner approved it into the default branch, so the request is the owner's; a comment of the robot still orders nothing
-  card=$(api "issues/$ISSUE" --jq 'select(.user.login == "github-actions[bot]") | .body' | sed -nE '1s/^<!-- auto:([a-z0-9][a-z0-9-]*) -->\r?$/\1/p')
+  card=$(jq -r 'select(.user.login == "github-actions[bot]") | .body' <<< "$issue" | sed -nE '1s/^<!-- auto:([a-z0-9][a-z0-9-]*) -->\r?$/\1/p')
   [ -z "$card" ] || api "contents/automations/$card.md" -H "Accept: application/vnd.github.raw" | tr -d '\r' | sed -n '2,/^---$/p' | grep -xE "label: *[\"']?agent-ready[\"']? *" > /dev/null || card=
 fi
 [ -n "$card" ] || jq -e --arg w "$by" 'index($w)' <<< "$people" > /dev/null || { echo "nobody allowed put agent-ready on this issue"; exit 1; }
@@ -30,7 +32,7 @@ fi
 rm -rf .facts && mkdir .facts
 by_people=".[] | select($(allowed .user.login)) | .body // empty"
 {
-  api "issues/$ISSUE" --jq 'if .state == "open" and ([.labels[].name] | index("agent-ready")) then "# " + .title + "\n\n" + (.body // "") else error("closed or without the label") end'
+  jq -r 'if .state == "open" and ([.labels[].name] | index("agent-ready")) then "# " + .title + "\n\n" + (.body // "") else error("closed or without the label") end' <<< "$issue"
   api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-question -->"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
   echo; echo "## Added later by who may ask"; api "issues/$ISSUE/comments" --paginate --jq "$by_people"
   if [ -n "$pr" ]; then

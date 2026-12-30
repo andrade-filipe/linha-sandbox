@@ -65,6 +65,21 @@ class Read(Base):
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason.replace("`", "\\`")):
                 self.read(text)
 
+    def test_a_card_that_wakes_the_author_reads_nothing_from_outside(self):
+        chain = "label: agent-ready\n"
+        for sh in ("gh issue list", "x=$(curl -s https://a.b)", "true | python3 -c 1", "git -C . fetch", "./check.sh", "cat < /dev/tcp/a/80", "bash tools/x"):
+            with self.subTest(sh), self.assertRaisesRegex(ValueError, "agent-ready does not go"):
+                self.read(card(sh=sh, extra=chain))
+            self.assertEqual(sh, self.read(card(sh=sh))["sh"])  # without the label, or with another, it reads what it wants
+            self.assertEqual("triage", self.read(card(sh=sh, extra="label: triage\n"))["label"])
+        for sh in ("true # read by test/all.sh and gh", "grep -rn TODO src 2> /dev/null || true", "git log -1 --format=%s", "wc -l docs/*.md | sort -n"):
+            self.assertEqual("agent-ready", self.read(card(sh=sh, extra=chain))["label"])
+
+    def test_the_cards_of_this_repository(self):
+        for path in (pathlib.Path(__file__).resolve().parent.parent / "automations").glob("*.md"):
+            with self.subTest(path.name):
+                cards.read(path)
+
     def test_the_file_name_goes_to_labels_and_commands(self):
         with self.assertRaisesRegex(ValueError, "file name"):
             self.read(card(), name="Bad Name")

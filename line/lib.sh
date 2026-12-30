@@ -21,6 +21,14 @@ clip() { # <characters> [end]: keeps the start of stdin, or its end
   else printf '%s\n' "${t:0:$1}"; text cut-start; fi
 }
 
+few() { # <items on stdin, one per line>: on one line, the first 1800 characters and how many items are left
+  awk -v more="$(text cut-more %s)" '{ gsub(/\r/, " ") }
+    NR == 1 { out = length($0) > 1800 ? substr($0, 1, 1800) "..." : $0; next }
+    left || length(out) + length($0) > 1800 { left++; next }
+    { out = out ", " $0 }
+    END { print out (left ? ", " sprintf(more, left) : "") }'
+}
+
 call_owner() { # <issue or pull request number>
   api "issues/$1/labels" -f 'labels[]=needs-owner' --silent
   api "issues/$1/assignees" -f "assignees[]=$OWNER" --silent

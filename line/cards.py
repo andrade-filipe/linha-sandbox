@@ -7,6 +7,8 @@ WHEN = rf"every day|{'|'.join(DAYS)}|day ([1-9]|1\d|2[0-8])|label:[^,\s][^,]*|af
 SHAPE = r"(?s)---\n(.*?)\n---\n\s*```sh\n(.*?)\n```[ \t]*(?:\n(.*))?"
 COLUMN = 2 if os.environ.get("LINE_LANGUAGE") == "pt" else 1
 TEXTS = {row[0]: row[COLUMN] for row in (line.split("\t") for line in (pathlib.Path(__file__).parent / "text.tsv").read_text(encoding="utf-8").splitlines())}
+# What brings text from outside, or may: programs that use the network or run code this file does not see. Honest mistakes only; the owner reads the card.
+OUTSIDE = r"(?<![\w./-])(?:gh|curl|wget|nc|ncat|ssh|scp|rsync|ftp|telnet|openssl|bash|sh|zsh|eval|source|python3?|node|npm|npx|pnpm|yarn|bun|deno|perl|ruby|php|go|cargo|pip3?|uvx?|make|just|docker|apt-get)(?![\w-])|/dev/tcp|\bgit\b[^\n|;&]*\b(?:fetch|pull|clone|ls-remote|submodule|remote)\b|(?:^|\s)(?!/dev/null)\.{0,2}/\S+|\S+\.(?:sh|py|m?js)\b"
 def text(key, *values):  # what people read, in the language of the repository
     return TEXTS[key] % values
 def read(path):  # one card as a dict, or ValueError saying what is wrong with it
@@ -29,6 +31,8 @@ def read(path):  # one card as a dict, or ValueError saying what is wrong with i
              text("card-expires", card["expires"]) if not re.fullmatch(r"\d{4}-\d\d-\d\d", card["expires"]) else
              text("card-summary") if card["writes"] == "summary" and card["asks-owner"] != "never" else
              text("card-label") if card.get("label") and card["writes"] != "issue" else "")
+    outside = re.search(OUTSIDE, re.sub(r"(?m)(^|\s)#.*$", "", found[2])) if card.get("label") == "agent-ready" else None
+    wrong = wrong or (text("card-chain", outside[0].strip()) if outside else "")
     if wrong:
         raise ValueError(wrong)
     datetime.date.fromisoformat(card["expires"])

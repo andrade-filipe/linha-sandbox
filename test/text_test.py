@@ -18,7 +18,7 @@ class Text(unittest.TestCase):
                 self.assertNotIn("\\", "".join(row))  # bash would read it, and Python would not
 
     def test_the_keys_in_use_are_the_keys_of_the_table(self):
-        used = {key for code in CODE.values() for key in re.findall(r"\btext(?:\(\"| )([a-z]+(?:-[a-z]+)*)", code)}
+        used = {key for code in CODE.values() for key in re.findall(r"\b(?:text|reason)(?:\(\"| )([a-z]+(?:-[a-z]+)*)", code)}
         self.assertEqual(sorted(row[0] for row in ROWS[1:]), sorted(used))
 
     def test_no_text_with_an_accent_is_loose_in_the_code(self):

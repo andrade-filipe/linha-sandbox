@@ -10,7 +10,7 @@ filter=. path= page=
 while [ $# -gt 0 ]; do case $1 in --jq) filter=$2; shift ;; -f) [[ $2 != query=* ]] || page=$(grep -oE '(first|last):[0-9]+' <<< "$2"); shift ;; -H | -F | -X) shift ;; api | --paginate | --silent) ;; *) [ -n "$path" ] || path=$1 ;; esac; shift; done
 path=${path#repos/\{owner\}/\{repo\}/} file=$FAKE/$(tr '/' '_' <<< "${path%%\?*}")
 if [ -n "$page" ] && [ -f "$file.json" ]; then # one page of the edits, newest first, as GitHub gives them
-  jq --arg end "${page%:*}" --argjson n "${page#*:}" '.data.repository.issue.userContentEdits |= {pageInfo: {hasNextPage: (length > $n)}, nodes: (if $end == "first" then .[:$n] else .[-$n:] end)}' "$file.json" | jq -r "$filter"; exit
+  jq --arg end "${page%:*}" --argjson n "${page#*:}" '.data.repository.issue.userContentEdits |= {pageInfo: {hasNextPage: (length > $n)}, nodes: (if $end == "first" then .[:$n] else .[-$n:] end)}' "$file.json" | jq -r "$filter"; [ ! -f "$FAKE/late.json" ] || cp "$FAKE/late.json" "$FAKE/issues_7.json"; exit
 fi
 if [ -f "$file.raw" ]; then cat "$file.raw"; elif [ -f "$file.json" ]; then jq -r "$filter" "$file.json"; elif [[ $path == contents/* ]]; then echo "HTTP 404" >&2; exit 1; fi
 E
@@ -23,10 +23,11 @@ try() { # <name> <0 accepted, 1 refused> <who opened> <who labelled> <first line
   echo '[{"user":{"login":"github-actions[bot]"},"body":"ORDER FROM THE ROBOT"}]' > "$fake/issues_7_comments.json"
   echo '{"workflow_runs":[]}' > "$fake/actions_workflows_author.yml_runs.json"; echo '[]' > "$fake/issues.json"
   printf -- '---\ndoes: x\n%s\n---\n```sh\necho "label: agent-ready"\n```\nlabel: agent-ready\n' "$6" > "$fake/contents_automations_chain.md.raw"
+  [ -z "${late:-}" ] || jq --arg b "$late" '.body = $b' "$fake/issues_7.json" > "$fake/late.json"
   (cd "$dir/repo" && { [ -d .git ] || { git init -q . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m t; }; } &&
     FAKE=$fake PATH=$dir/bin:$PATH OWNER=owner STARTERS='["robot"]' ISSUE=7 BRANCH=agent/issue-7 GH_REPO=owner/repo MAX_PER_DAY=6 GITHUB_OUTPUT=$fake/out bash "$here/line/task.sh" > "$fake/log" 2>&1)
   local got=$? word=refused; [ "$got" != 0 ] || word=accepted
-  if { [ "$got" = 0 ] && [ "$2" = 0 ] && ! grep -q 'ORDER FROM' "$dir/repo/.facts/task.md"; } || { [ "$got" != 0 ] && [ "$2" = 1 ] && grep -q "${why:-nobody allowed}" "$fake/log"; }; then echo "people: $1: $word, as it should"
+  if { [ "$got" = 0 ] && [ "$2" = 0 ] && ! grep -q 'ORDER FROM' "$dir/repo/.facts/task.md" && grep -q 'Do it' "$dir/repo/.facts/task.md"; } || { [ "$got" != 0 ] && [ "$2" = 1 ] && grep -q "${why:-nobody allowed}" "$fake/log"; }; then echo "people: $1: $word, as it should"
   else echo "people: $1: $word, WRONG: $(tail -2 "$fake/log" | tr '\n' ' ')"; bad=1; fi
 }
 bot='github-actions[bot]' mark='<!-- auto:chain -->'
@@ -44,7 +45,8 @@ why='label it again'
 edits=$(edits 51 0 "")      try stranger-edited-51-times-before-the-label 0 stranger owner "Hello" ""
 edits=$(edits 51 1 stranger) try stranger-edited-51-times-and-once-after-it 1 stranger owner "Hello" ""
 edits=$(edits 1 100 owner)  try more-edits-after-the-label-than-one-page-shows 1 stranger owner "Hello" ""
-unset edits why
+edits=$(edits 0 0 "") late="ORDER FROM A STRANGER" try edited-right-after-the-edits-were-checked 0 stranger owner "Hello" ""
+unset edits why late
 
 # Whose approval frees a commit. With the brake on, GitHub itself would take the robot's.
 frees() { # <name> <0 frees, 1 does not> <reviews>

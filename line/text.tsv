@@ -1,6 +1,7 @@
 key	en	pt
 cut-end	(the start was cut: the whole text is in the run)	(começo cortado: o texto inteiro está na execução)
 cut-start	(cut here: the whole text is in the run)	(cortado aqui: o texto inteiro está na execução)
+cut-more	and %s more (the whole list is in the log of the run)	e mais %s (a lista inteira está no registro da execução)
 cut-facts	(cut here at 60000 bytes: the rest was not read)	(cortado aqui em 60000 bytes: o resto não foi lido)
 cut-body	(cut here: GitHub takes 65536 characters)	(cortado aqui: o GitHub aceita 65536 caracteres)
 guard-code	%s lines of code, limit %s	%s linhas de código, limite %s
@@ -33,7 +34,7 @@ recommendation	Recommendation	Recomendação
 deliver-tomorrow	The author has reached today's limit. This issue stays in the queue and the watcher takes it up tomorrow; you do not have to do anything.	O autor já rodou o teto de hoje. Esta issue fica na fila e o vigia a retoma amanhã; não precisa fazer nada.
 deliver-nothing	The author finished without changing anything. What is missing in the issue?	O autor terminou sem mudar nada. O que falta na issue?
 deliver-owned	The patch changes what only the owner may change and was not published: %s. Who makes this change?	O patch mexe no que só o dono muda e não foi publicado: %s. Quem faz essa mudança?
-deliver-ask	Answer here and I go on. The patch is in the [run](%s).	Responda aqui e eu continuo. O patch está na [execução](%s).
+deliver-ask	Answer here and I go on. The patch is in the [run](%s) for 7 days.	Responda aqui e eu continuo. O patch fica 7 dias na [execução](%s).
 revert-title	revert: #%s broke the default branch	revert: #%s quebrou a branch padrão
 revert-body	`check.sh` passes before #%s and fails after it: %s	O `check.sh` passa antes do #%s e falha depois: %s
 stuck	Stopped without a word: %s. The watcher could not get it going again. @%s, over to you.	Parado sem aviso: %s. O vigia não conseguiu retomar. @%s, é com você.
@@ -77,6 +78,7 @@ card-writes	invalid writes: %s (use issue, comment or summary)	writes inválido:
 card-expires	invalid expires: %s (use YYYY-MM-DD)	expires inválido: %s (use AAAA-MM-DD)
 card-summary	writes: summary calls nobody: asks-owner must be never	writes: summary não chama ninguém: asks-owner tem de ser never
 card-label	label only goes with writes: issue	label só vale com writes: issue
+card-chain	label: agent-ready does not go with a script that may read from outside (%s): text of a stranger would reach the merge with nobody looking. Leave the label out, and the owner puts it on the issue	label: agent-ready não vale com script que pode ler de fora (%s): texto de estranho chegaria ao merge sem ninguém olhar. Tire a etiqueta, e o dono a põe na issue
 card-number	invalid number: %s	number inválido: %s
 card-expired	%s: expired on %s, did not run	%s: venceu em %s, não rodei
 card-unnamed	no card has this name, or it is not `on call`	não há cartão com esse nome, ou ele não é `on call`

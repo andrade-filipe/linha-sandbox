@@ -20,4 +20,5 @@ api "pulls/$PR" --jq '"# " + .title + "\n\n" + (.body // "")' > .facts/pull-requ
 [ -z "$RENAMED" ] || printf '\n\nTests that disappeared or changed name (check that each one still exists): %s\n' "$RENAMED" >> .facts/pull-request.md
 mutants=$(api "issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- mutants-in-diff -->"))) | .body') # when it has already arrived
 [ -z "$mutants" ] || printf '\n\nMutation test of the changed lines. A mutant that survived is behaviour that no test checks:\n%s\n' "$mutants" >> .facts/pull-request.md
+[ "${UNDO:-0}" = 0 ] || echo "The line compared the two changes: this pull request is the exact undo of a recent merge." > .facts/exact-undo.md
 git diff --no-renames "$BASE...$HEAD" > .facts/change.diff
