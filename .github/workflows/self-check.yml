@@ -1,0 +1,39 @@
+# Audits this repo's own workflows (they run in every other repo, so they must be safe).
+name: self-check
+
+on:
+  pull_request:
+  push:
+    branches: [main, uso/central-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check: # actionlint, shellcheck, zizmor and the tests of the line. The ruleset asks for this name
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository] actionlint 1.7.12 does not know `$/` yet
+      - run: ./check.sh
+
+  forms-and-intake:
+    name: issue forms schema + intake tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Issue forms and config match GitHub's schema
+        run: |
+          pipx run check-jsonschema==0.40.0 --builtin-schema vendor.github-issue-forms \
+            .github/ISSUE_TEMPLATE/bug.yml .github/ISSUE_TEMPLATE/task.yml .github/ISSUE_TEMPLATE/spike.yml
+          pipx run check-jsonschema==0.40.0 --builtin-schema vendor.github-issue-config \
+            .github/ISSUE_TEMPLATE/config.yml
+      - name: Intake script against fixture issues
+        run: |
+          python3 -c 'import yaml' || { sudo apt-get update -q && sudo apt-get install -y python3-yaml; }
+          node tests/intake.test.mjs

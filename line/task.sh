@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# What the author reads. Refuses an issue that nobody allowed asked for, or that somebody else changed afterwards.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+people=$(jq -nc --arg o "$OWNER" --argjson s "$STARTERS" '[$o] + $s') # who may ask; approving stays with the owner alone
+allowed() { echo "($1 as \$w | $people | index(\$w))"; }
+at=$(api "issues/$ISSUE/events" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "agent-ready") | [.actor.login, .created_at] | @tsv' | tail -1)
+by=${at%%$'\t'*} card=
+if [ "$by" = "github-actions[bot]" ]; then # a card asked. The owner approved it into the default branch, so the request is the owner's; a comment of the robot still orders nothing
+  card=$(api "issues/$ISSUE" --jq 'select(.user.login == "github-actions[bot]") | .body' | sed -nE '1s/^<!-- auto:([a-z0-9][a-z0-9-]*) -->\r?$/\1/p')
+  [ -z "$card" ] || api "contents/automations/$card.md" -H "Accept: application/vnd.github.raw" | tr -d '\r' | sed -n '2,/^---$/p' | grep -xE "label: *[\"']?agent-ready[\"']? *" > /dev/null || card=
+fi
+[ -n "$card" ] || jq -e --arg w "$by" 'index($w)' <<< "$people" > /dev/null || { echo "nobody allowed put agent-ready on this issue"; exit 1; }
+at=${at##*$'\t'}
+later=$(
+  api "issues/$ISSUE/events" --paginate --jq ".[] | select(.event == \"renamed\" and ($(allowed .actor.login) | not) and .created_at > \"$at\") | .id"
+  gh api graphql -F owner='{owner}' -F repo='{repo}' -F n="$ISSUE" -f query='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){userContentEdits(last:50){nodes{editedAt editor{login}}}}}}' \
+    --jq ".data.repository.issue.userContentEdits.nodes[]? | select(($(allowed .editor.login) | not) and .editedAt > \"$at\") | .editedAt"
+)
+[ -z "$later" ] || { echo "somebody changed the issue after agent-ready: label it again"; exit 1; }
+
+pr=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq 'first(.[] | select(.isCrossRepository | not) | .number) // empty')
+waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
+if [ -z "$pr" ] && [ "$waiting" -ge "$MAX_WAITING" ]; then echo "wait=full" >> "$GITHUB_OUTPUT"; exit 0; fi # the owner is the bottleneck: no new work
+# This run is already in the count. A run that GitHub skipped spent nothing.
+runs=$(api "actions/workflows/author.yml/runs" -X GET -f created=">=$(today)" -f per_page=100 --jq '[.workflow_runs[] | select(.conclusion != "skipped")] | length')
+if [ "$runs" -gt "$MAX_PER_DAY" ]; then echo "wait=tomorrow" >> "$GITHUB_OUTPUT"; exit 0; fi
+
+rm -rf .facts && mkdir .facts
+by_people=".[] | select($(allowed .user.login)) | .body // empty"
+{
+  api "issues/$ISSUE" --jq 'if .state == "open" and ([.labels[].name] | index("agent-ready")) then "# " + .title + "\n\n" + (.body // "") else error("closed or without the label") end'
+  api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("**Pergunta:**"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
+  echo; echo "## Added later by who may ask"; api "issues/$ISSUE/comments" --paginate --jq "$by_people"
+  if [ -n "$pr" ]; then
+    git checkout -q --detach "origin/$BRANCH"
+    echo; echo "## Your pull request #$pr did not pass. Fix this"
+    api "issues/$pr/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-report -->"))) | .body'
+    api "issues/$pr/comments" --paginate --jq "$by_people"; api "pulls/$pr/reviews" --paginate --jq "$by_people"
+  fi
+} > .facts/task.md
+echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
