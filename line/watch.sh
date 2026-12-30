@@ -18,11 +18,11 @@ one() { # <title> <body>: a single open issue for a cause that is not one pull r
 
 for GH_REPO in $REPOS; do
   export GH_REPO OWNER=${GH_REPO%%/*}
-  gh api "repos/{owner}/{repo}" --silent || { blind=$((blind + 1)); continue; }
+  default=$(gh api "repos/{owner}/{repo}" --jq .default_branch) || { blind=$((blind + 1)); continue; }
   seen=$((seen + 1))
   [ "$(api actions/variables/AGENTS_ON --jq .value)" != false ] || continue
   mute=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
-  prs=$(gh pr list -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest \
+  prs=$(gh pr list -B "$default" -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest \
     --jq '.[] | [.number, .headRefOid, .headRefName, .mergeable, (.isDraft or .autoMergeRequest == null), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   # Nobody arms what Dependabot opens.
   for n in $(gh pr list --app dependabot --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do gh pr merge "$n" --auto --squash; done
