@@ -1,4 +1,5 @@
 """Thin access to the GitHub API through the gh CLI, and the facts both jobs work from."""
+import hashlib
 import json
 import os
 import pathlib
@@ -51,11 +52,26 @@ def pr_facts(number, base_dir="base"):
             "labels": [l["name"] for l in p["labels"]],
         },
         "files": [{"path": f["filename"], "previous": f.get("previous_filename"), "status": f["status"],
-                   "changes": f["changes"], "patch": f.get("patch")} for f in files],
+                   "changes": f["changes"], "patch": f.get("patch"), "blob": f.get("sha")} for f in files],
         "files_truncated": len(files) != p["changed_files"],
         "owner_paths": owner_patterns(codeowners.read_text() if codeowners.exists() else ""),
         "owner_approved_sha": approved,
     }
+
+
+def digest(files):
+    """Identity of a change, without line numbers: it stays the same when only the base moves."""
+    body = "\n".join(f"{f['path']} {f['status']} " + (re.sub(r"(?m)^@@.*?@@.*$", "@@", f["patch"]) if f.get("patch") else str(f.get("blob"))) for f in files)
+    return hashlib.sha256(body.encode()).hexdigest()[:12]
+
+
+def reviewed_before(number, mark):
+    """The decision this same change already got in this pull request. Asking again until yes is not allowed."""
+    for c in reversed(api(f"repos/{REPO}/pulls/{number}/commits?per_page=100", paginate=True)):
+        before = (last_status(c["sha"], "review") or "").split()
+        if len(before) == 2 and before[1] == mark:
+            return before[0], c["sha"]
+    return None
 
 
 def ci_result(sha, workflow):

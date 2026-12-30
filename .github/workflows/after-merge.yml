@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      PUSH_KEY: { required: false }
 concurrency: { group: after-merge, cancel-in-progress: false }
 permissions: {}
 jobs:
@@ -26,7 +29,7 @@ jobs:
     permissions: { contents: write, pull-requests: write, issues: write, actions: write }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: mold, persist-credentials: false }
+        with: { path: mold, persist-credentials: false, repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}" }
       - name: Open the revert
         id: revert
         env:
