@@ -48,11 +48,11 @@ jobs:
       - if: steps.task.outputs.wait == ''
         run: .line/line/isolate.sh
       - id: fake # a pretend API answers, only in the repository where the line is tested
-        if: github.repository == 'andrade-filipe/linha-sandbox' && vars.MODEL_STUB == 'true' && steps.task.outputs.wait == ''
+        if: github.repository == 'andrade-filipe/another' && vars.MODEL_STUB == 'true' && steps.task.outputs.wait == ''
         run: .line/test/fake.sh write
       - id: claude
         if: steps.task.outputs.wait == ''
-        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", ANTHROPIC_BASE_URL: "${{ steps.fake.outputs.url }}" } # the commands of the model do not see the login
+        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", ANTHROPIC_BASE_URL: "${{ steps.fake.outputs.url || 'http://127.0.0.1:9' }}" } # the commands of the model do not see the login
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           # Commands reach only `hosts` and write in this folder, never in .git nor in what git, bash and the actions read after the model.

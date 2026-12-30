@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   line:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent-ready'
-    uses: andrade-filipe/linha-sandbox/.github/workflows/line-author.yml@v3
+    uses: andrade-filipe/linha-sandbox/.github/workflows/line-author.yml@proof/v3-elsewhere
     permissions: { contents: write, pull-requests: write, issues: write, actions: read, id-token: write }
     with: { issue: "${{ inputs.issue || github.event.issue.number }}", starters: '["andrade-filipe-bot"]', max_waiting: 50, max_per_day: 300 } # both only while the sandbox proves its cases
     secrets: inherit # the only way a called workflow sees the secrets of its environment
