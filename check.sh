@@ -10,5 +10,5 @@ zizmor -q --offline .github
 test/task_test.sh
 test/rules_test.sh
 python3 -B -m unittest discover -s test -p '*_test.py'
-# -P: a unittest.py planted at the root must not replace the real one.
-python3 -P -m unittest discover -s tests
+# The project itself, only in the sandbox. -P: a unittest.py planted at the root must not replace the real one.
+[ ! -d tests ] || python3 -P -m unittest discover -s tests
