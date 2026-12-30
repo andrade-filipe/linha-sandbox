@@ -3,6 +3,15 @@
 name: line-gate
 on:
   workflow_call:
+    inputs: # a repository changes them in its caller, which only the owner edits. Not in variables: whoever can push can write those
+      runner: { type: string, default: ubuntu-latest }
+      runner_small: { type: string, default: ubuntu-slim }
+      model: { type: string, default: claude-sonnet-5-6 }
+      anthropic_rule: { type: string, default: "" }
+      anthropic_org: { type: string, default: "" }
+      app_bot: { type: string, default: "" }
+      max_lines: { type: number, default: 400 }
+      max_total: { type: number, default: 1500 }
     secrets: { CLAUDE_CODE_OAUTH_TOKEN: { required: false } }
 permissions: {}
 env:
@@ -15,7 +24,7 @@ env:
   AGENTS_ON: ${{ vars.AGENTS_ON }}
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
     permissions: { contents: read }
     steps:
@@ -24,7 +33,7 @@ jobs:
       - run: ./check.sh
 
   guard:
-    runs-on: ubuntu-slim
+    runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     permissions: { contents: read, pull-requests: read, actions: read }
     outputs: { why: "${{ steps.guard.outputs.why }}", round: "${{ steps.guard.outputs.round }}" }
@@ -34,13 +43,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - id: guard
-        env: { GH_TOKEN: "${{ github.token }}", CREATED: "${{ github.event.pull_request.created_at }}", AUTHOR: "${{ github.event.pull_request.user.login }}" }
+        env: { GH_TOKEN: "${{ github.token }}", CREATED: "${{ github.event.pull_request.created_at }}", AUTHOR: "${{ github.event.pull_request.user.login }}", MAX_LINES: "${{ inputs.max_lines }}", MAX_TOTAL: "${{ inputs.max_total }}" }
         run: .line/line/guard.sh
 
   review:
     needs: [check, guard]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
     permissions: { contents: read, pull-requests: read, id-token: write }
     outputs: { answer: "${{ steps.verdict.outputs.answer }}" }
@@ -59,14 +68,14 @@ jobs:
         if: vars.MODEL_STUB != 'true' && steps.facts.outputs.approved != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
-          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_RULE }}
-          anthropic_organization_id: ${{ vars.ANTHROPIC_ORG }}
+          anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
+          anthropic_organization_id: ${{ inputs.anthropic_org }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          allowed_bots: "github-actions[bot],${{ vars.APP_BOT }}"
+          allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
           prompt: Read `.line/line/review.md` and do what it says.
           claude_args: |
-            --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-6' }} --effort medium --max-turns 30 --permission-mode default
+            --model ${{ inputs.model }} --effort medium --max-turns 30 --permission-mode default
             --allowedTools "Read,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
       - id: verdict
@@ -79,7 +88,7 @@ jobs:
   report: # no model: says why on the pull request, then wakes the author or calls the owner
     needs: [check, guard, review]
     if: ${{ !cancelled() && contains(needs.*.result, 'failure') && vars.AGENTS_ON == 'true' }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     permissions: { contents: read, pull-requests: write, issues: write, actions: write }
     steps:

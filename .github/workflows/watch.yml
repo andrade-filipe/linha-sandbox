@@ -23,5 +23,5 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           REPOS: ${{ secrets.WATCH_REPOS || github.repository }} # a secret, so that the log hides it
           MINUTES: ${{ inputs.minutes || 45 }}
-          MAX_WAITING: ${{ vars.MAX_WAITING || 5 }}
+          MAX_WAITING: 5
         run: line/watch.sh

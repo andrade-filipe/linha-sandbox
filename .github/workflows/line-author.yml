@@ -3,7 +3,16 @@
 name: line-author
 on:
   workflow_call:
-    inputs: { issue: { type: number, required: true } }
+    inputs:
+      issue: { type: string, required: true }
+      runner: { type: string, default: ubuntu-latest }
+      runner_small: { type: string, default: ubuntu-slim }
+      model: { type: string, default: claude-sonnet-5-6 }
+      anthropic_rule: { type: string, default: "" }
+      anthropic_org: { type: string, default: "" }
+      app_id: { type: string, default: "" }
+      app_bot: { type: string, default: "" }
+      max_waiting: { type: number, default: 5 }
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: { required: false }
       APP_KEY: { required: false }
@@ -16,7 +25,7 @@ env:
   BRANCH: agent/issue-${{ inputs.issue }}
 jobs:
   write:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     permissions: { contents: read, issues: read, pull-requests: read, id-token: write }
     outputs: { sha: "${{ steps.task.outputs.sha }}" }
@@ -28,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - id: task
-        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ vars.MAX_WAITING || 5 }}" }
+        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ inputs.max_waiting }}" }
         run: .line/line/task.sh
       - id: stub
         if: vars.MODEL_STUB == 'true' && steps.task.outputs.busy != 'true'
@@ -37,14 +46,14 @@ jobs:
         if: vars.MODEL_STUB != 'true' && steps.task.outputs.busy != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
-          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_RULE }}
-          anthropic_organization_id: ${{ vars.ANTHROPIC_ORG }}
+          anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
+          anthropic_organization_id: ${{ inputs.anthropic_org }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          allowed_bots: "github-actions[bot],${{ vars.APP_BOT }}"
+          allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
           prompt: Read `.line/line/author.md` and do what it says.
           claude_args: |
-            --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-6' }} --effort medium --max-turns 80 --permission-mode acceptEdits
+            --model ${{ inputs.model }} --effort medium --max-turns 80 --permission-mode acceptEdits
             --allowedTools "Bash,Read,Edit,Write,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["title","body","question","recommendation"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"}}}'
       - env: { ANSWER: "${{ steps.task.outputs.busy && '{\"busy\":true}' || steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", SHA: "${{ steps.task.outputs.sha }}" }
@@ -57,20 +66,20 @@ jobs:
 
   deliver:
     needs: write
-    runs-on: ubuntu-slim
+    runs-on: ${{ inputs.runner_small }}
     timeout-minutes: 5
     environment: line # its secrets open only to the default branch
     permissions: { contents: write, pull-requests: write, issues: write } # with the App: contents: read
     steps:
       - id: app
-        if: vars.APP_ID != ''
+        if: inputs.app_id != ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with: { app-id: "${{ vars.APP_ID }}", private-key: "${{ secrets.APP_KEY }}", permission-contents: write, permission-pull-requests: write, permission-issues: write }
+        with: { app-id: "${{ inputs.app_id }}", private-key: "${{ secrets.APP_KEY }}", permission-contents: write, permission-pull-requests: write, permission-issues: write }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ needs.write.outputs.sha }}", fetch-depth: 0, persist-credentials: true, token: "${{ steps.app.outputs.token || github.token }}", ssh-key: "${{ secrets.DEPLOY_KEY }}" }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: change, path: "${{ runner.temp }}/out" }
-      - env: { GH_TOKEN: "${{ steps.app.outputs.token || github.token }}", APP: "${{ vars.APP_ID }}" }
+      - env: { GH_TOKEN: "${{ steps.app.outputs.token || github.token }}", APP: "${{ inputs.app_id }}" }
         run: .line/line/deliver.sh

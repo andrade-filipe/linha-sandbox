@@ -19,8 +19,10 @@ silenced='@unittest\.(skip|expectedFailure)|pytest\.(mark\.)?(skip|xfail)|skipTe
 mine=$(reverse "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
 undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null || true; done | { grep -cxF "$mine" || true; })
 if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
-  lines=$(diff --numstat | awk '{ n += $1 + $2 } END { print n + 0 }')
-  [ "$lines" -le "${MAX_LINES:-400}" ] || why+=("muda $lines linhas e o limite é ${MAX_LINES:-400}")
+  # The limit is on code; tests, documents and patches count only in the total.
+  read -r code total < <(diff --numstat | awk -F'\t' '{ t += $1 + $2 } $3 !~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)|\.(md|patch|diff)$/ { c += $1 + $2 } END { print c + 0, t + 0 }')
+  [ "$code" -le "$MAX_LINES" ] || why+=("muda $code linhas de código e o limite é $MAX_LINES")
+  [ "$total" -le "$MAX_TOTAL" ] || why+=("muda $total linhas ao todo e o limite é $MAX_TOTAL")
   gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | head -3)
   [ -z "$gone" ] || why+=("remove teste: $gone")
   quiet=$(lines_with + "$silenced" | head -3)
