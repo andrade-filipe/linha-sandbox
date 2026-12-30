@@ -16,7 +16,8 @@ def read(path):  # one card as a dict, or ValueError saying what is wrong with i
         key, colon, value = line.partition(":")
         if not colon or key not in (*REQUIRED, "label"):
             raise ValueError(f"campo desconhecido: {key.strip()}")
-        card[key] = value.strip()
+        card[key] = re.sub(r"^([\"'])(.*)\1$", r"\2", value.strip())
+    card["asks-owner"] = "never" if card.get("asks-owner") == "nunca" else card.get("asks-owner", "")
     missing = [key for key in REQUIRED if not card.get(key)]
     wrong = ("falta o campo " + ", ".join(missing) if missing else
              f"when inválido: {card['when']}" if not re.fullmatch(WHEN, card["when"]) else
@@ -27,8 +28,7 @@ def read(path):  # one card as a dict, or ValueError saying what is wrong with i
         raise ValueError(wrong)
     datetime.date.fromisoformat(card["expires"])
     return dict(card, card=path.stem, sh=found[2], prompt=(found[3] or "").strip())
-def pick(name, event, number, today, folder):
-    """(cards to run, notes). A broken card comes with `error` and fails its own job."""
+def pick(name, event, number, today, folder):  # (cards, notes); a broken card comes with `error` and turns its job red
     inputs, issue, sent = (event.get(key) or {} for key in ("inputs", "issue", "client_payload"))
     asked = inputs.get("card") if name == "workflow_dispatch" else event.get("action") if name == "repository_dispatch" else None
     number = str(inputs.get("number") or issue.get("number") or sent.get("number") or number or "")
@@ -37,7 +37,7 @@ def pick(name, event, number, today, folder):
     now = {"schedule": ("every day", DAYS[today.weekday()], f"day {today.day}"), "repository_dispatch": ("on call",),
            "issues": (f"label:{(event.get('label') or {}).get('name')}",), "workflow_run": ("after merge",) if number else ()}
     now["workflow_dispatch"] = now["schedule"]
-    cards, notes = [], []  # a broken card is picked too, so that it turns red with its reason
+    cards, notes = [], []
     for path in (p for p in sorted(folder.glob("*.md")) if not asked or p.stem == asked):
         try:
             card = read(path)

@@ -3,7 +3,7 @@ does: every Monday, says which pull requests are stuck and what to do about each
 when: monday
 reader: the owner, on the phone
 asks-owner: never
-expires: 2027-01-07
+expires: 2026-12-29
 writes: issue
 ---
 ```sh

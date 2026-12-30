@@ -3,7 +3,7 @@ does: says what an issue asks for and what is missing to start on it
 when: label:triage
 reader: whoever opened the issue
 asks-owner: never
-expires: 2027-01-07
+expires: 2026-12-29
 writes: comment
 ---
 ```sh

@@ -35,6 +35,11 @@ class Read(Base):
         found = self.read(card(sh="gh pr list\necho two", text="Line one.\n\nLine two."))
         self.assertEqual(("gh pr list\necho two", "Line one.\n\nLine two.", "one"), (found["sh"], found["prompt"], found["card"]))
 
+    def test_quotes_around_a_value_and_nunca(self):
+        found = self.read(card(when='"on call"').replace("asks-owner: never", "asks-owner: nunca")
+                          .replace("does: a thing", 'does: says "hello"'))
+        self.assertEqual(("on call", "never", 'says "hello"'), (found["when"], found["asks-owner"], found["does"]))
+
     def test_no_text_after_the_script(self):
         self.assertEqual("", self.read(card(text=""))["prompt"])
 

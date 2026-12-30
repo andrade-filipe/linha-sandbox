@@ -3,7 +3,7 @@ does: says, on wednesdays, which pull requests are open
 when: wednesday
 reader: the owner, on the phone
 asks-owner: never
-expires: 2027-01-07
+expires: 2026-12-29
 writes: summary
 ---
 ```sh

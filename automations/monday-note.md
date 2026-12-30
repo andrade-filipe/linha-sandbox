@@ -3,7 +3,7 @@ does: must not run on a wednesday
 when: monday
 reader: the owner
 asks-owner: never
-expires: 2027-01-07
+expires: 2026-12-29
 writes: summary
 ---
 ```sh

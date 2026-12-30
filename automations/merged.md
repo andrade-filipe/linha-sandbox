@@ -3,7 +3,7 @@ does: notes what just merged
 when: after merge
 reader: the owner
 asks-owner: never
-expires: 2027-01-07
+expires: 2026-12-29
 writes: summary
 ---
 ```sh
