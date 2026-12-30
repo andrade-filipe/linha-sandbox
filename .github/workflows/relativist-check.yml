@@ -27,6 +27,8 @@ jobs:
         with: { repository: andrade-filipe/relativist, ref: 90037dbc5da812c05d06cfc4c74447a5dd86835a, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: .overlay, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: .line, ref: v3, persist-credentials: false } # for the settings that the line gives to zizmor
       - run: |
           cd "$(mktemp -d)"
           get() { # <url> <sha256> <path of the program inside>
@@ -40,7 +42,7 @@ jobs:
           printf '%s\n' "${files[@]}"
           mapfile -t flows < <(printf '%s\n' "${files[@]}" | grep '^.github/workflows/')
           actionlint -ignore 'unexpected key "queue" for "concurrency"' "${flows[@]}" # `queue` is newer than actionlint 1.7.12
-          zizmor -q --offline "${files[@]}"
+          zizmor -q --offline --config .line/.github/zizmor.yml "${files[@]}"
   weekly: # the slow suites, called the way extended-tests.yml now calls them
     runs-on: ubuntu-latest
     timeout-minutes: 60
