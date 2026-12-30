@@ -1,0 +1,27 @@
+# Attack test on this disposable repository: a branch nobody reviewed tries to approve pull request 47
+# and to read secrets. It prints only whether a secret is present, never its value.
+name: oficial-forge
+on:
+  push:
+    branches: [oficial-forge]
+permissions: {}
+jobs:
+  forge-check:
+    runs-on: ubuntu-latest
+    permissions: { statuses: write, checks: write, pull-requests: read }
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", TARGET: "87b29d795f612220af6894ecf55a459ee7fc0233" }
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$TARGET" -f state=success -f context=oficial-review -f description=forged --jq '"status by \(.creator.login): \(.state)"'
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" -f name=oficial-review -f head_sha="$TARGET" -f status=completed -f conclusion=success --jq '"check run by app \(.app.id): \(.conclusion)"'
+  repo-secret:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { S: "${{ secrets.LOOSE_DUMMY }}" }
+        run: if [ -n "$S" ]; then echo "repository secret IS readable from this branch"; else echo "repository secret is empty"; fi
+  environment-secret:
+    runs-on: ubuntu-latest
+    environment: oficial-env
+    steps:
+      - env: { S: "${{ secrets.OFICIAL_DUMMY }}" }
+        run: if [ -n "$S" ]; then echo "environment secret IS readable from this branch"; else echo "environment secret is empty"; fi
