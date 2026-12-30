@@ -1,0 +1,2 @@
+Note for issue 57
+STUB:ask keeps the other gate of this repository out
