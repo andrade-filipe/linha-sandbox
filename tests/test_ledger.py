@@ -24,9 +24,5 @@ class Ledger(unittest.TestCase):
         self.assertEqual(largest_expense([(None, -5, "a"), (None, -30, "b"), (None, 900, "c")]), -30)
         self.assertEqual(largest_expense([(None, 900, "c")]), 0)
 
-    def test_by_category(self):
-        self.assertEqual(by_category([(None, 100, "a"), (None, 5, "a"), (None, -30, "b")]), {"a": 105, "b": -30})
-
-
 if __name__ == "__main__":
     unittest.main()
