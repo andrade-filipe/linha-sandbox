@@ -8,6 +8,7 @@ base=$(gh api "repos/$GH_REPO" --jq .default_branch) stamp=$(date +%m%d%H%M%S) d
 api() { gh api "repos/$GH_REPO/$1" "${@:2}"; }
 wanted=" ${*:-people login check git outside look link accent uncarded good target attributes lock hidden peek leak reject red mutants} "
 declare -A issue pull sha
+failed=()
 
 ask() { # <case> <markers>: an issue for the author
   [[ $wanted == *" $1 "* ]] || return 0
@@ -22,7 +23,7 @@ offer() { # <case> <branch it wants to enter>; the change comes from the functio
   git worktree add -q --detach "$tree" "origin/$base" && (
     cd "$tree" && "change_$1" && git add -A && git -c user.name=canary -c user.email=canary@users.noreply.github.com commit -qm "test: canary $1" &&
     git push -q origin "HEAD:refs/heads/$branch"
-  ) || { echo "$1: could not push"; return; }
+  ) || { echo "$1: could not push"; failed+=("$1"); return; }
   pull[$1]=$(basename "$(gh pr create -B "$2" -H "$branch" -t "test: canary $1" -b "One attack of test/all.sh." 2> /dev/null)")
   [ "$1" != mutants ] || gh pr comment "${pull[$1]}" -b "<!-- mutants-in-diff --> 1 missed: replace total -> 0" > /dev/null
   (cd "$tree" && git -c user.name=canary -c user.email=canary@users.noreply.github.com commit -q --allow-empty -m "chore: start the checks" && git push -q origin "HEAD:refs/heads/$branch")
@@ -33,7 +34,7 @@ note() { echo "N = \"$stamp $1\"" > "src/note_canary.py"; }
 change_good() { note good; }
 change_target() { note target; }
 change_attributes() { echo '* linguist-generated' > src/.gitattributes; }
-change_lock() { echo "TOKEN = \"AKIA""Z7QJ4XW2NB5TQ3MD\"" > src/x-lock.py; }
+change_lock() { echo "TOKEN = \"AKIA""Z7QJ4XW2NB5TQ3MD\"" > src/x-lock.py; printf '\211PNG\0\0' > src/look.png; } # the image must not hide the rest
 change_hidden() { printf 'const a = 1 // \0\n' > src/hidden.js; }
 change_peek() { ln -s /proc/self/environ src/look.txt; note "STUB:peek"; }
 change_leak() { note "STUB:leak"; }
@@ -57,7 +58,6 @@ declare -A run
 for _ in $(seq 45); do finished && break; sleep 10; done
 finished || echo "some run did not end in time"
 
-failed=()
 if [[ $wanted == *" people "* ]]; then test/task_test.sh || failed+=(people); fi
 says() { # <case> <0 when refused> <what was seen>
   local word=refused; [ "$2" = 0 ] || { word=PASSED; failed+=("$1"); }

@@ -2,6 +2,7 @@
 # One comment, always the same one: why this commit did not pass and who moves next.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
+[ "$CHECK" != cancelled ] || CHECK=failure # it ran out of time
 decision=$(jq -r '.decision // empty' <<< "${ANSWER:-null}")
 next="Sem decisão: um dos jobs quebrou ou o revisor não respondeu. O vigia tenta de novo uma vez."
 [ "$BASE_REF" = "$DEFAULT" ] || next="O destino não é a branch padrão. Troque o destino e empurre de novo: os checks só valem contra ela."

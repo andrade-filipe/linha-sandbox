@@ -12,7 +12,7 @@ env: { SHA: "${{ github.event.inputs.sha || github.sha }}" }
 jobs:
   check:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 50 # up to three times check.sh
     permissions: { contents: read }
     outputs: { broke: "${{ steps.check.outputs.broke }}" }
     steps:

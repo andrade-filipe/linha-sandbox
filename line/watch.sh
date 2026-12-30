@@ -52,7 +52,7 @@ for GH_REPO in $REPOS; do
     if [ -n "$(gh pr list --head "agent/issue-$n" --state merged --json number --jq '.[].number')" ]; then gh issue close "$n"; continue; fi
     stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
   done < <(gh issue list -L 100 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
-  if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | .conclusion == \"failure\" and .updated_at < \"$quiet\"")" = true ]; then
+  if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | (.conclusion // \"success\") != \"success\" and .updated_at < \"$quiet\"")" = true ]; then
     one "A branch padrão está vermelha" "A última conferência depois do merge falhou e nenhum revert resolveu."
   fi
 done

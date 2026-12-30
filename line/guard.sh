@@ -15,7 +15,7 @@ why=() split=
 # Attributes come from the base, so a pull request cannot declare its own files as generated.
 locks=(Cargo.lock package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock poetry.lock uv.lock go.sum)
 diff() { git -c core.quotePath=false --attr-source="$BASE" diff --no-renames --no-ext-diff --no-color "$@" "$BASE...$HEAD" -- . ':(exclude,attr:linguist-generated)' "${locks[@]/#/:(exclude,glob)**/}"; }
-lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -P "$2" || true; } | sort; }
+lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -aP "$2" || true; } | sort; }
 reverse() { git diff "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1; }
 
 declared='^((async\s+)?def test|#\[([\w:]+::)*test|func Test|(it|test|describe)(\.\w+)*\s*\()'
@@ -51,7 +51,7 @@ touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | 
 cd "$(mktemp -d)" # gitleaks reads its settings from the current folder, and those must not be the pull request's
 curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o g.tgz
 echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
-added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" | { grep '^+' || true; }) # no file is left out
+added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" | { grep -a '^+' | tr -d '\0' || true; }) # no file is left out; without -a, one image in the change would hide all the rest
 # gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
 { ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -q 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
 
