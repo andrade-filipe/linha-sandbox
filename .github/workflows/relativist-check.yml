@@ -1,4 +1,4 @@
-# Rehearsal: does the one judge of Relativist, ./check.sh, work in CI? Nothing here touches that repository.
+# Rehearsal: does the one judge of Relativist, ./check.sh, work in CI with the whole change applied? Nothing here touches that repository.
 name: relativist-check
 on: { push: { branches: ["uso/relativist-check"] } }
 permissions: { contents: read }
@@ -11,9 +11,11 @@ jobs:
         with: { repository: andrade-filipe/relativist, ref: 90037dbc5da812c05d06cfc4c74447a5dd86835a, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: .overlay, persist-credentials: false }
-      - run: cp -r .overlay/overlay/. .
+      - run: git apply --index .overlay/branch.patch && git diff --cached --shortstat && ls -a .claude .githooks .github/workflows
       - uses: ./.github/actions/setup
       - name: the check, as the line runs it
         run: ./check.sh
+      - name: the two tests that read check.sh
+        run: cargo test -p relativist-core --test spec22_streaming_no_recycle it_0591_0
       - name: the check must fail or refuse when it should
         run: bash .overlay/casos.sh
