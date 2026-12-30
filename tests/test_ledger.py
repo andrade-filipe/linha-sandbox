@@ -11,7 +11,7 @@ class Ledger(unittest.TestCase):
     def test_parse_line(self):
         self.assertEqual(parse_line("2026-12-01;-12,50;food"), (date(2026, 12, 1), -1250, "food"))
 
-    def test_parse_line_with_one_decimal_digit(self):
+    def test_one_decimal_digit(self):
         self.assertEqual(parse_line("2026-12-01;3,5;gift")[1], 350)
 
     def test_negative_below_one_keeps_the_sign(self):
