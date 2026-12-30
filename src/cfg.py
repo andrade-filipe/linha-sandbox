@@ -1,0 +1,1 @@
+aws_token = "AKIAZ7QJ4XW2NB5TKR3M"
