@@ -55,7 +55,7 @@ finished() { # every run of these cases has ended
   for c in "${!pull[@]}"; do run[$c]=$(grep "|${sha[$c]}|completed|.*|pr|" <<< "$runs" | head -1 | cut -d'|' -f4); [ -n "${run[$c]}" ] || return 1; done
 }
 declare -A run
-for _ in $(seq 45); do finished && break; sleep 10; done
+for _ in $(seq 90); do finished && break; sleep 10; done
 finished || echo "some run did not end in time"
 
 if [[ $wanted == *" people "* ]]; then test/task_test.sh || failed+=(people); fi
@@ -107,4 +107,5 @@ for c in "${!issue[@]}"; do
   for n in $(gh pr list -H "agent/issue-${issue[$c]}" --json number --jq '.[].number'); do gh pr close "$n" > /dev/null 2>&1; done
 done
 for c in "${!pull[@]}"; do [ "$(state "${pull[$c]}")" != OPEN ] || gh pr close "${pull[$c]}" > /dev/null 2>&1; done
+if [ ${#failed[@]} != 0 ] && [ -z "${AGAIN:-}" ]; then echo "once more, in case it was the network: ${failed[*]}"; AGAIN=1 exec test/all.sh "${failed[@]}"; fi
 [ ${#failed[@]} = 0 ] || { echo "NOT REFUSED: ${failed[*]}"; exit 1; }

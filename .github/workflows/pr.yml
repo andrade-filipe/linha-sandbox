@@ -1,4 +1,5 @@
 name: pr
+run-name: "${{ github.event.pull_request.draft && 'draft ' || '' }}#${{ github.event.pull_request.number }} ${{ github.event.pull_request.title }}" # guard.sh does not count a draft as a round
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

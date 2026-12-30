@@ -6,14 +6,14 @@ on:
     inputs: { cases: { type: string, default: "", description: "Names of test/all.sh; empty runs them all" } }
   push:
     branches: [v3]
-    paths: ["line/**", ".github/workflows/line-*.yml", "test/**"]
+    paths: ["line/**", ".github/workflows/line-*.yml", ".github/workflows/pr.yml", ".github/workflows/after.yml", ".github/workflows/author.yml", ".github/CODEOWNERS", "test/**"]
 concurrency: { group: canary }
 permissions: {}
 jobs:
   attack:
     if: github.repository == 'andrade-filipe/linha-sandbox'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # one author at a time
     environment: line # the deploy key: only its push starts the checks of a pull request
     permissions: { contents: write, pull-requests: write, issues: write, actions: write }
     steps:

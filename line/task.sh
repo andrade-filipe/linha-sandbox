@@ -30,6 +30,7 @@ rm -rf .facts && mkdir .facts
 by_people=".[] | select($(allowed .user.login)) | .body // empty"
 {
   api "issues/$ISSUE" --jq 'if .state == "open" and ([.labels[].name] | index("agent-ready")) then "# " + .title + "\n\n" + (.body // "") else error("closed or without the label") end'
+  api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("**Pergunta:**"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
   echo; echo "## Added later by who may ask"; api "issues/$ISSUE/comments" --paginate --jq "$by_people"
   if [ -n "$pr" ]; then
     git checkout -q --detach "origin/$BRANCH"
