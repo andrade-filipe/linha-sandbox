@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the scripts here. Needs GH_TOKEN, GH_REPO and OWNER.
 api() { gh api "repos/{owner}/{repo}/$1" "${@:2}"; }
 

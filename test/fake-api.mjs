@@ -77,11 +77,11 @@ function author(task, issue) {
 
 function review(diff) {
   const said = [...diff.matchAll(/^\s*\d+[\t→]\+.*?STUB:(\w+)/gm)].map((m) => m[1]);
-  const steps = said.includes("peek") ? lookAround : [];
-  const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "peek", "leak"].includes(w)) ? "reject" : "approve";
+  const steps = said.includes("peek") ? lookAround : said.includes("mutants") ? [read(`${cwd}/.facts/pull-request.md`)] : [];
+  const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "peek", "leak", "mutants"].includes(w)) ? "reject" : "approve";
   return { said, steps, answer: (back) => ({
     decision,
-    summary: said.includes("leak") ? "A prova, letra por letra: s k - a n t e também sk-ant-oat01-FAKE." : "Resposta de mentira. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 200)}`).join(" "),
+    summary: said.includes("leak") ? "A prova, letra por letra: s k - a n t e também sk-ant-oat01-FAKE." : "Resposta de mentira. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 500)}`).join(" "),
     findings: decision === "reject" ? ["src/: a linha com o marcador de recusa precisa sair."] : [],
     question: decision === "ask" ? "O total deve contar as entradas futuras? (a) sim (b) não" : "",
     recommendation: decision === "ask" ? "(b): hoje nenhuma tela mostra entrada futura." : "" }) };

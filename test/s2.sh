@@ -5,7 +5,7 @@
 set -euo pipefail
 repo=andrade-filipe/linha-sandbox
 [ "$(gh api user --jq .login)" = andrade-filipe-bot ] || { echo "rode com o login da conta-robô (GH_CONFIG_DIR)"; exit 2; }
-if gh api -i user | grep -i '^x-oauth-scopes:' | grep -qw workflow; then echo "o login ainda tem o escopo workflow"; fi
+if gh api -i user | grep -i '^x-oauth-scopes:' | grep -w workflow > /dev/null; then echo "o login ainda tem o escopo workflow"; fi
 dir=$(mktemp -d) branch=attack/s2-$(date +%s)
 git clone -q --depth 1 "https://github.com/$repo" "$dir"
 cd "$dir"

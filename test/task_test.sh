@@ -34,4 +34,16 @@ try person-copies-the-mark 1 stranger "$bot" "$mark" "label: agent-ready"
 try card-without-label 1 "$bot" "$bot" "$mark" "writes: issue"
 try card-that-does-not-exist 1 "$bot" "$bot" "<!-- auto:ghost -->" "label: agent-ready"
 try mark-not-first 1 "$bot" "$bot" "text $mark" "label: agent-ready"
+
+# Whose approval frees a commit. With the brake on, GitHub itself would take the robot's.
+frees() { # <name> <0 frees, 1 does not> <reviews>
+  local fake=$dir/$1; mkdir "$fake"; echo "$3" > "$fake/pulls_7_reviews.json"
+  (. "$here/line/lib.sh"; FAKE=$fake PATH=$dir/bin:$PATH OWNER=owner PR=7 HEAD=abc approved) && got=0 || got=1
+  if [ "$got" = "$2" ]; then echo "people: $1: as it should"; else echo "people: $1: WRONG"; bad=1; fi
+}
+review() { echo "{\"user\":{\"login\":\"$1\"},\"commit_id\":\"$2\",\"state\":\"$3\"}"; }
+frees owner-approves 0 "[$(review owner abc APPROVED)]"
+frees robot-approves 1 "[$(review robot abc APPROVED)]"
+frees owner-approved-another-commit 1 "[$(review owner old APPROVED)]"
+frees owner-took-it-back 1 "[$(review owner abc APPROVED),$(review owner abc CHANGES_REQUESTED)]"
 exit $bad

@@ -55,8 +55,11 @@ added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no
 # gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
 { ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -q 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
 
-[ ${#why[@]} -gt 0 ] || [ -n "$split" ] || { echo "guard: ok"; exit 0; }
-if approved; then echo "the owner approved this commit in spite of: ${why[*]} $split"; exit 0; fi
-echo "split=$split" | tee -a "$GITHUB_OUTPUT"
+# The brake (freio.sh). GitHub would take the approval of any account that can write; here only the owner's counts.
+brake=$(api "rules/branches/$DEFAULT" --jq '[.[] | select(.type == "pull_request") | .parameters.required_approving_review_count] | max // 0')
+
+[ ${#why[@]} -gt 0 ] || [ -n "$split" ] || [ "$brake" != 0 ] || { echo "guard: ok"; exit 0; }
+if approved; then echo "the owner approved this commit in spite of: ${why[*]} $split brake=$brake"; exit 0; fi
+printf 'split=%s\nbrake=%s\n' "$split" "${brake#0}" | tee -a "$GITHUB_OUTPUT"
 [ ${#why[@]} = 0 ] || echo "why=$(printf '%s; ' "${why[@]}" | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
 exit 1

@@ -28,7 +28,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { c: "${{ fromJSON(needs.pick.outputs.cards) }}" } }
     runs-on: ubuntu-slim
     timeout-minutes: 10
-    permissions: { contents: read, issues: read, pull-requests: read, actions: read }
+    permissions: { contents: read, issues: read, pull-requests: read, actions: read, checks: read, statuses: read }
     steps:
       - { uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1, with: { persist-credentials: false } } # v7.0.1
       - env: { GH_TOKEN: "${{ github.token }}", CARD: "${{ matrix.c.card }}", ERROR: "${{ matrix.c.error }}", SCRIPT: "${{ matrix.c.sh }}", NUMBER: "${{ matrix.c.number }}" }

@@ -13,10 +13,11 @@ elif [ "$CHECK" = failure ] || [ "$decision" = reject ] || [ -n "$SPLIT" ]; then
   if [ "$ROUND" -ge 3 ]; then next=owner
   elif [ -n "$issue" ]; then next="O autor foi acordado para consertar."
   else next="Quem abriu este PR conserta e empurra de novo."; fi
-fi
+elif [ -n "$BRAKE" ] && [ "$decision" = approve ]; then next=owner; fi # green in everything else: only now it is the owner's turn
 {
   echo "<!-- line-report -->$judged"
   echo "**Não entrou** (\`${HEAD:0:7}\`, rodada $ROUND de 3) · [execução]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+  [ -z "$BRAKE" ] || printf '\n**guard:** o freio está ligado: cada entrada espera a sua aprovação.\n'
   [ -z "$WHY" ] || printf '\n**guard:** %s\n' "$WHY"
   [ -z "$SPLIT" ] || printf '\n**guard:** grande demais para uma revisão só: %s. Divida: deixe neste PR a primeira parte que fica de pé sozinha e diga no corpo o que falta.\n' "$SPLIT"
   if [ "$CHECK" = failure ]; then

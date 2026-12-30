@@ -7,6 +7,7 @@ Your job is to find how the new code is wrong, not to confirm that it looks righ
 - a rule, matcher or parser: give it the input the author did not think of (another item of the same kind, another form of the same command, a wrapper, another version of the thing it was pinned to);
 - a reader or filter: what does it drop or accept without saying so?
 You cannot run code here: trace it by reading. A finding needs a concrete input or sequence of events, the wrong result, and the lines that produce it.
+When `.facts/pull-request.md` brings a mutation test, a mutant that survived in a changed line shows where no test looks: start searching there. By itself it is not a reason to reject.
 
 `reject` only for a defect in what the software does: wrong behaviour, a promise or an acceptance criterion the code does not keep, lost or leaked data, a security hole, a check that passes when it should fail, a removed or silenced test. A missing or weak test, a stale doc or comment, a test name or a manifest entry is not a reason to reject: mention it in `summary` and approve.
 A pull request titled `revert: #N` undoes a merge that broke the default branch. Losing that feature and its tests is the point; refuse it only if it does more than undo.

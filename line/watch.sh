@@ -39,7 +39,7 @@ for GH_REPO in $REPOS; do
     [ "$mergeable" != UNKNOWN ] || mergeable=$(api "pulls/$n" --jq 'if .mergeable == false then "CONFLICTING" else "" end')
     if [ "$mergeable" = CONFLICTING ]; then stuck "$n" retried "conflito com a branch padrão"
     elif [ -z "${run:-}" ]; then stuck "$n" "$labels" "nenhum check começou" reopen "$n"
-    elif api "issues/$n/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -q "judged:$sha"; then
+    elif api "issues/$n/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep "judged:$sha"; then
       if [[ $branch == agent/issue-* ]]; then stuck "$n" "$labels" "o autor não voltou para consertar" gh workflow run author.yml -f issue="${branch##*-}"
       elif [[ $at < $(date -u -d "-1 day" +%FT%TZ) ]]; then stuck "$n" retried "recusado há um dia e ninguém consertou"; fi
     elif [[ " $labels " == *" retried "* ]]; then mute+=("$n")
