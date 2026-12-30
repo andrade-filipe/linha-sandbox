@@ -4,6 +4,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 decision=$(jq -r '.decision // empty' <<< "${ANSWER:-null}")
 next="Sem decisão: um dos jobs quebrou ou o revisor não respondeu. O vigia tenta de novo uma vez."
+[ "$BASE_REF" = "$DEFAULT" ] || next="O destino não é a branch padrão. Troque o destino e empurre de novo: os checks só valem contra ela."
 issue=$(sed -nE 's|^agent/issue-([0-9]+)$|\1|p' <<< "$BRANCH")
 judged=
 if [ -n "$WHY" ] || [ "$decision" = ask ]; then next=owner
@@ -28,6 +29,7 @@ fi
   if [ "$next" = owner ]; then printf '\n@%s, é com você: **aprovar** este commit libera; pôr de novo `agent-ready` na issue pede outra tentativa.\n' "$OWNER"
   else printf '\n%s\n' "$next"; fi
 } > body.md
+if grep -q 'sk-ant' body.md; then echo "<!-- line-report -->$judged O parecer tinha algo com cara de login e não foi publicado. @$OWNER, olhe a execução $GITHUB_RUN_ID." > body.md; next=owner; fi
 
 old=$(api "issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-report -->"))) | .id' | tail -1)
 if [ -n "$old" ]; then api "issues/comments/$old" -X PATCH -F body=@body.md --silent; else api "issues/$PR/comments" -F body=@body.md --silent; fi

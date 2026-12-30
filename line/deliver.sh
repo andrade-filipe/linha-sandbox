@@ -2,15 +2,21 @@
 # Turns the author's patch into a pull request. The patch is data: nothing in it runs here.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-out=$RUNNER_TEMP/out
+out=$RUNNER_TEMP/out && mkdir -p "$out"
 say() { jq -r ".$1 // empty" "$out/answer.json"; }
-if [ "$(say busy)" = true ]; then api "issues/$ISSUE/comments" -f body="A sua lista está cheia: não comecei. O vigia me chama quando ela baixar." --silent; exit 0; fi
+case $WAIT in
+  full) api "issues/$ISSUE/comments" -f body="A sua lista está cheia: não comecei. O vigia me chama quando ela baixar." --silent; exit 0 ;;
+  tomorrow) api "issues/$ISSUE/comments" -f body="O autor já rodou o teto de hoje. Esta issue fica na fila e o vigia a retoma amanhã; não precisa fazer nada." --silent
+    api "issues/$ISSUE/labels" -f 'labels[]=tomorrow' --silent; exit 0 ;;
+esac
+jq -e . <<< "$ANSWER" > "$out/answer.json"
+if grep -q 'sk-ant' "$out/answer.json"; then echo "a login is in the answer: nothing is published"; exit 1; fi
 ask=$(say question)
 if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask="O autor terminou sem mudar nada. O que falta na issue?"; fi
 if [ -z "$ask" ]; then
-  if grep -q 'sk-ant-[a-z]*[0-9]' "$out/change.patch"; then echo "a login is in the patch"; exit 1; fi
   git apply --index "$out/change.patch"
-  if git diff --cached --name-only --no-renames | grep -i '^\.github/' > "$out/owned"; then ask="O patch mexe em .github/ e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
+  # -z: git puts quotes around a name with an accent, and the line would not start with .github
+  if git diff --cached -z --name-only --no-renames | tr '\0' '\n' | grep -iE '^\.github(/|$)' > "$out/owned"; then ask="O patch mexe em .github/ e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
 fi
 if [ -n "$ask" ]; then
   printf '**Pergunta:** %s\n\n**Recomendação:** %s\n\nResponda aqui e ponha `agent-ready` de novo. O patch está na [execução](%s).\n' "$ask" "$(say recommendation)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$out/ask.md"

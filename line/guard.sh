@@ -3,6 +3,8 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
+# Green against another branch would stay green after a change of target, and nothing would run again.
+[ "$BASE_REF" = "$DEFAULT" ] || { echo "the target is $BASE_REF, not the default branch $DEFAULT"; exit 1; }
 
 # A round is a push to this pull request that ended red. The count comes from GitHub, not from the agent.
 round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .head_sha] | unique | length + 1")
@@ -10,7 +12,8 @@ echo "round=$round" | tee -a "$GITHUB_OUTPUT"
 
 why=() split=
 # Attributes come from the base, so a pull request cannot declare its own files as generated.
-diff() { git --attr-source="$BASE" diff --no-renames --no-ext-diff --no-color "$@" "$BASE...$HEAD" -- . ':(exclude,attr:linguist-generated)' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum'; }
+locks=(Cargo.lock package-lock.json npm-shrinkwrap.json pnpm-lock.yaml yarn.lock bun.lock poetry.lock uv.lock go.sum)
+diff() { git -c core.quotePath=false --attr-source="$BASE" diff --no-renames --no-ext-diff --no-color "$@" "$BASE...$HEAD" -- . ':(exclude,attr:linguist-generated)' "${locks[@]/#/:(exclude,glob)**/}"; }
 lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -P "$2" || true; } | sort; }
 reverse() { git diff "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1; }
 
@@ -34,15 +37,16 @@ if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may ta
   [ -z "$quiet" ] || why+=("silencia teste: $quiet")
 fi
 
-owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^\// { print substr($1, 2) }')
-touched=$(git diff --name-only --no-renames "$BASE...$HEAD" | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { for (i = 1; i <= n; i++) if (index($0, o[i]) == 1) { print; next } }' | head -5)
+# In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
+owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
+touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || o[i] == gensub(/.*\//, "", 1)) { print; next } }' | head -5)
 [ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
 [ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
 
 cd "$(mktemp -d)" # gitleaks reads its settings from the current folder, and those must not be the pull request's
 curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o g.tgz
 echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
-added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum' | { grep '^+' || true; })
+added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" | { grep '^+' || true; }) # no file is left out
 # gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
 { ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -q 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
 

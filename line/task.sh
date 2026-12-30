@@ -16,7 +16,10 @@ later=$(
 
 pr=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq 'first(.[] | select(.isCrossRepository | not) | .number) // empty')
 waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
-if [ -z "$pr" ] && [ "$waiting" -ge "$MAX_WAITING" ]; then echo "busy=true" >> "$GITHUB_OUTPUT"; echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0; fi # the owner is the bottleneck: no new work
+if [ -z "$pr" ] && [ "$waiting" -ge "$MAX_WAITING" ]; then echo "wait=full" >> "$GITHUB_OUTPUT"; exit 0; fi # the owner is the bottleneck: no new work
+# This run is already in the count. A run that GitHub skipped spent nothing.
+runs=$(api "actions/workflows/author.yml/runs" -X GET -f created=">=$(today)" -f per_page=100 --jq '[.workflow_runs[] | select(.conclusion != "skipped")] | length')
+if [ "$runs" -gt "$MAX_PER_DAY" ]; then echo "wait=tomorrow" >> "$GITHUB_OUTPUT"; exit 0; fi
 
 rm -rf .facts && mkdir .facts
 by_people=".[] | select($(allowed .user.login)) | .body // empty"

@@ -21,13 +21,19 @@ for GH_REPO in $REPOS; do
   default=$(gh api "repos/{owner}/{repo}" --jq .default_branch) || { blind=$((blind + 1)); continue; }
   seen=$((seen + 1))
   [ "$(api actions/variables/AGENTS_ON --jq .value)" != false ] || continue
+  # Held by the daily limit of the author: goes back on the next day, and it is not a failure.
+  held=$(gh issue list -L 100 -l tomorrow --json number,updatedAt --jq '.[] | "\(.number) \(.updatedAt)"')
+  while read -r n at; do
+    [ -n "$n" ] && [ "$(date -d "$at" +%s)" -lt "$(date -d "$(today)" +%s)" ] || continue
+    api "issues/$n/labels/tomorrow" -X DELETE && gh workflow run author.yml -f issue="$n" && retried=$((retried + 1))
+  done <<< "$held"
   mute=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
   prs=$(gh pr list -B "$default" -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest \
     --jq '.[] | [.number, .headRefOid, .headRefName, .mergeable, (.isDraft or .autoMergeRequest == null), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   # Nobody arms what Dependabot opens.
   for n in $(gh pr list --app dependabot --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number'); do gh pr merge "$n" --auto --squash; done
   while IFS='|' read -r n sha branch mergeable skip at labels; do
-    [ -n "$n" ] && [ "$skip" = false ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] || continue
+    [ -n "$n" ] && [ "$skip" = false ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "^${branch#agent/issue-} " <<< "$held" || continue
     IFS='|' read -r run conclusion < <(api "actions/workflows/pr.yml/runs?event=pull_request&head_sha=$sha" --jq '.workflow_runs[0] | select(.) | "\(.id)|\(.conclusion)"')
     # The list may say UNKNOWN: asking again gets what GitHub has computed since.
     [ "$mergeable" != UNKNOWN ] || mergeable=$(api "pulls/$n" --jq 'if .mergeable == false then "CONFLICTING" else "" end')
@@ -42,7 +48,7 @@ for GH_REPO in $REPOS; do
   if [ ${#mute[@]} -ge 3 ]; then one "Vários PRs parados pelo mesmo motivo" "Os checks terminam sem decisão em: ${mute[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
   else for n in "${mute[@]}"; do stuck "$n" retried "os checks terminaram sem decisão duas vezes; costuma ser minuto esgotado, login ou cota"; done; fi
   while IFS='|' read -r n at labels; do
-    [ -n "$n" ] && [ "$waiting" -lt "${MAX_WAITING:-5}" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
+    [ -n "$n" ] && [ "$waiting" -lt "${MAX_WAITING:-5}" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* && " $labels " != *" tomorrow "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
     if [ -n "$(gh pr list --head "agent/issue-$n" --state merged --json number --jq '.[].number')" ]; then gh issue close "$n"; continue; fi
     stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
   done < <(gh issue list -L 100 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')

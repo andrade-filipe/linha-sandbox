@@ -1,6 +1,8 @@
 # Shared by the scripts here. Needs GH_TOKEN, GH_REPO and OWNER.
 api() { gh api "repos/{owner}/{repo}/$1" "${@:2}"; }
 
+today() { date -u -d '3 hours ago' +%FT00:00:00-03:00; } # midnight in Brasília
+
 call_owner() { # <issue or pull request number>
   api "issues/$1/labels" -f 'labels[]=needs-owner' --silent
   api "issues/$1/assignees" -f "assignees[]=$OWNER" --silent

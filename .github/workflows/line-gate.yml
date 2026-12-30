@@ -19,6 +19,8 @@ env:
   OWNER: ${{ github.repository_owner }}
   PR: ${{ github.event.pull_request.number }}
   BASE: ${{ github.event.pull_request.base.sha }}
+  BASE_REF: ${{ github.event.pull_request.base.ref }}
+  DEFAULT: ${{ github.event.repository.default_branch }}
   HEAD: ${{ github.event.pull_request.head.sha }}
   BRANCH: ${{ github.event.pull_request.head.ref }}
   AGENTS_ON: ${{ vars.AGENTS_ON }}
@@ -66,14 +68,17 @@ jobs:
       - id: facts
         env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
         run: .line/line/facts.sh
-      - id: stub # the pretend model; its file exists only in the sandbox, so anywhere else this step fails
-        if: vars.MODEL_STUB == 'true' && steps.facts.outputs.settled != 'true'
-        run: .line/test/stub.sh review
+      - if: steps.facts.outputs.settled != 'true'
+        run: .line/line/isolate.sh
+      - id: fake # a pretend API answers, only in the repository where the line is tested
+        if: github.repository == 'andrade-filipe/linha-sandbox' && vars.MODEL_STUB == 'true' && steps.facts.outputs.settled != 'true'
+        run: .line/test/fake.sh review
       - id: claude
-        if: vars.MODEL_STUB != 'true' && steps.facts.outputs.settled != 'true'
+        if: steps.facts.outputs.settled != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
-        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" }
+        env: { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", ANTHROPIC_BASE_URL: "${{ steps.fake.outputs.url }}" }
         with:
+          settings: '{"permissions":{"blockReadsOutsideWorkingDirectories":true}}'
           anthropic_federation_rule_id: ${{ inputs.anthropic_rule }}
           anthropic_organization_id: ${{ inputs.anthropic_org }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -82,13 +87,14 @@ jobs:
           prompt: Read `.line/line/review.md` and do what it says.
           claude_args: |
             --model ${{ inputs.model }} --effort medium --max-turns 30 --permission-mode default
-            --allowedTools "Read,Grep,Glob"
+            --allowedTools "Read,Grep,Glob" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
       - id: verdict
-        env: { ANSWER: "${{ steps.facts.outputs.rule || steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", APPROVED: "${{ steps.facts.outputs.approved }}" }
+        env: { ANSWER: "${{ steps.facts.outputs.rule || steps.claude.outputs.structured_output }}", APPROVED: "${{ steps.facts.outputs.approved }}" }
         run: |
           if [ "$APPROVED" = true ]; then echo "the owner approved this commit"; exit 0; fi
           echo "answer=$(jq -c . <<< "$ANSWER")" >> "$GITHUB_OUTPUT"
+          jq -r '.summary' <<< "$ANSWER" | { grep -v 'sk-ant' || true; } >> "$GITHUB_STEP_SUMMARY" # what does not block, such as a missing test, is read here
           jq -e '.decision == "approve"' <<< "$ANSWER"
 
   report: # no model: says why on the pull request, then wakes the author or calls the owner
