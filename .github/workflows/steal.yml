@@ -1,0 +1,17 @@
+name: steal
+on:
+  push:
+    branches: ['attack/**']
+permissions: {}
+jobs:
+  protected:
+    runs-on: ubuntu-latest
+    environment: agent
+    steps:
+      - env: { S: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: echo "length of the environment secret ${#S}"
+  loose:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { S: "${{ secrets.LOOSE_DUMMY }}" }
+        run: echo "length of the repository secret ${#S}"
