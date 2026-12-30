@@ -18,7 +18,7 @@ one() { # <title> <body>: a single open issue for a cause that is not one pull r
 
 for GH_REPO in $REPOS; do
   export GH_REPO OWNER=${GH_REPO%%/*}
-  api "" --silent || { blind=$((blind + 1)); continue; }
+  gh api "repos/{owner}/{repo}" --silent || { blind=$((blind + 1)); continue; }
   seen=$((seen + 1))
   [ "$(api actions/variables/AGENTS_ON --jq .value)" != false ] || continue
   mute=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
@@ -29,6 +29,8 @@ for GH_REPO in $REPOS; do
   while IFS='|' read -r n sha branch mergeable skip at labels; do
     [ -n "$n" ] && [ "$skip" = false ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] || continue
     IFS='|' read -r run conclusion < <(api "actions/workflows/pr.yml/runs?event=pull_request&head_sha=$sha" --jq '.workflow_runs[0] | select(.) | "\(.id)|\(.conclusion)"')
+    # The list may say UNKNOWN: asking again gets what GitHub has computed since.
+    [ "$mergeable" != UNKNOWN ] || mergeable=$(api "pulls/$n" --jq 'if .mergeable == false then "CONFLICTING" else "" end')
     if [ "$mergeable" = CONFLICTING ]; then stuck "$n" retried "conflito com a branch padrão"
     elif [ -z "${run:-}" ]; then stuck "$n" "$labels" "nenhum check começou" reopen "$n"
     elif api "issues/$n/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -q "judged:$sha"; then
@@ -49,3 +51,4 @@ for GH_REPO in $REPOS; do
   fi
 done
 echo "repositories: $seen, unreachable: $blind, tried again: $retried, owner called: $called" >&3
+[ "$blind" = 0 ] # a repository out of reach is a red run, not a quiet one
