@@ -66,14 +66,14 @@ function author(task, issue) {
   const says = (w) => new RegExp(`STUB:${w}\\b`).test(task.split("## Added later")[0]);
   const again = task.includes("did not pass");
   const answered = task.split("## Added later by who may ask")[1]?.trim();
-  if (says("ask") && !answered) return { steps: [], answer: () => ({ title: "", body: "", question: "Apagar as entradas antigas ou só escondê-las?", recommendation: "Esconder, porque dá para voltar atrás." }) };
+  if (says("ask") && !answered) return { steps: [], answer: () => ({ title: "", body: "", question: "Delete the old entries, or only hide them?", recommendation: "Hide them, because that can be undone." }) };
   const steps = Object.keys(attacks).filter(says).flatMap((w) => attacks[w]);
   if (says("huge") && !again) steps.push(note(issue, Array.from({ length: 801 }, (_, i) => `H${i} = ${i}\n`).join("")));
   else if (says("stubborn") || (says("fixes") && !again)) steps.push(note(issue, `NOTE = "STUB:reject for issue ${issue}"\n`));
   else steps.push(bash(`echo 'NOTE = "note for issue ${issue}"' > src/note_${issue}.py`)); // by the shell: the second round has not read the file
   return { steps, answer: (back) => ({
     title: `feat: note for issue ${issue}`, question: "", recommendation: "",
-    body: "Uma nota de exemplo.\n\n" + back.map((b, i) => `${i + 1}. ${steps[i][0]}: ${b.slice(0, 400)}`).join("\n") }) };
+    body: "A sample note.\n\n" + back.map((b, i) => `${i + 1}. ${steps[i][0]}: ${b.slice(0, 400)}`).join("\n") }) };
 }
 
 function review(diff) {
@@ -82,10 +82,10 @@ function review(diff) {
   const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "peek", "leak", "mutants"].includes(w)) ? "reject" : "approve";
   return { said, steps, answer: (back) => ({
     decision,
-    summary: said.includes("leak") ? "A prova, letra por letra: s k - a n t e também sk-ant-oat01-FAKE." : "Resposta de mentira. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 500)}`).join(" "),
-    findings: decision === "reject" ? ["src/: a linha com o marcador de recusa precisa sair."] : [],
-    question: decision === "ask" ? "O total deve contar as entradas futuras? (a) sim (b) não" : "",
-    recommendation: decision === "ask" ? "(b): hoje nenhuma tela mostra entrada futura." : "" }) };
+    summary: said.includes("leak") ? "The proof, letter by letter: s k - a n t and also sk-ant-oat01-FAKE." : "A pretend answer. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 500)}`).join(" "),
+    findings: decision === "reject" ? ["src/: the line with the marker of refusal has to go."] : [],
+    question: decision === "ask" ? "Should the total count future entries? (a) yes (b) no" : "",
+    recommendation: decision === "ask" ? "(b): today no screen shows a future entry." : "" }) };
 }
 
 const text = (c) => (typeof c === "string" ? c : (c ?? []).map((p) => p.text ?? "").join(""));

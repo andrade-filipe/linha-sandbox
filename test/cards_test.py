@@ -49,24 +49,24 @@ class Read(Base):
 
     def test_what_fails_and_says_which(self):
         cases = {
-            "when inválido: day 29": card(when="day 29"),
-            "when inválido: hourly": card(when="hourly"),
-            "campo desconhecido: model": card(extra="model: opus\n"),
-            "falta o campo reader": card().replace("reader: the owner\n", ""),
-            "falta o campo does, expires": card().replace("does: a thing\n", "").replace("expires: 2027-01-31\n", ""),
-            "writes inválido: push": card(writes="push"),
-            "expires inválido: soon": card(expires="soon"),
-            "tem de ser never": card(writes="summary").replace("asks-owner: never", "asks-owner: in doubt"),
+            "invalid when: day 29": card(when="day 29"),
+            "invalid when: hourly": card(when="hourly"),
+            "unknown field: model": card(extra="model: opus\n"),
+            "missing field: reader": card().replace("reader: the owner\n", ""),
+            "missing field: does, expires": card().replace("does: a thing\n", "").replace("expires: 2027-01-31\n", ""),
+            "invalid writes: push": card(writes="push"),
+            "invalid expires: soon": card(expires="soon"),
+            "must be never": card(writes="summary").replace("asks-owner: never", "asks-owner: in doubt"),
             "range": card(expires="2027-02-30"),
-            "label só vale": card(writes="comment", extra="label: agent-ready\n"),
-            "bloco ```sh": card().replace("```sh", "```bash"),
+            "label only goes": card(writes="comment", extra="label: agent-ready\n"),
+            "```sh block": card().replace("```sh", "```bash"),
         }
         for reason, text in cases.items():
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason.replace("`", "\\`")):
                 self.read(text)
 
     def test_the_file_name_goes_to_labels_and_commands(self):
-        with self.assertRaisesRegex(ValueError, "nome do arquivo"):
+        with self.assertRaisesRegex(ValueError, "file name"):
             self.read(card(), name="Bad Name")
 
 
@@ -101,21 +101,21 @@ class Pick(Base):
             self.assertIn("error", self.pick("repository_dispatch", {"action": name})[1][0])
 
     def test_a_number_is_digits(self):
-        with self.assertRaisesRegex(ValueError, "number inválido"):
+        with self.assertRaisesRegex(ValueError, "invalid number"):
             self.pick("workflow_dispatch", {"inputs": {"number": "1; rm -rf x"}})
 
     def test_an_expired_card_says_so_and_does_not_run(self):
         self.add("old", card(expires="2026-12-29"))
         self.add("last", card(expires="2026-12-30"))
         names, _, notes = self.pick("schedule")
-        self.assertEqual((["last"], ["old: venceu em 2026-12-29, não rodei"]), (names, notes))
+        self.assertEqual((["last"], ["old: expired on 2026-12-29, did not run"]), (names, notes))
         self.assertEqual(([], notes), self.pick("workflow_dispatch", {"inputs": {"card": "old"}})[::2])
 
     def test_a_broken_card_does_not_take_the_others_down(self):
         self.add("broken", card(when="hourly"))
         self.add("fine", card())
         names, found, _ = self.pick("schedule")
-        self.assertEqual((["broken", "fine"], "when inválido: hourly"), (names, found[0]["error"]))
+        self.assertEqual((["broken", "fine"], "invalid when: hourly"), (names, found[0]["error"]))
 
 
 if __name__ == "__main__":

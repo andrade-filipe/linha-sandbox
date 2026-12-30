@@ -1,15 +1,24 @@
 # shellcheck shell=bash
 # Shared by the scripts here. Needs GH_TOKEN, GH_REPO and OWNER.
+case ${LINE_LANGUAGE:=en} in en | pt) ;; *) echo "language is en or pt, not $LINE_LANGUAGE" >&2; exit 1 ;; esac
+TEXTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/text.tsv
 api() { gh api "repos/{owner}/{repo}/$1" "${@:2}"; }
 
 today() { date -u -d '3 hours ago' +%FT00:00:00-03:00; } # midnight in Brasília
+
+text() { # <key> [value for each %s]: what people read, in the language of the repository
+  local column=2 form; [ "$LINE_LANGUAGE" != pt ] || column=3
+  form=$(awk -F'\t' -v k="$1" -v c=$column '$1 == k { print $c; found = 1 } END { exit !found }' "$TEXTS") || { echo "text.tsv has no $1" >&2; return 1; }
+  # shellcheck disable=SC2059
+  printf -- "$form\n" "${@:2}"
+}
 
 # A GitHub comment takes 65536 characters. What does not fit is cut, and the text says so.
 clip() { # <characters> [end]: keeps the start of stdin, or its end
   local t; t=$(cat)
   if [ "${#t}" -le "$1" ]; then printf '%s\n' "$t"
-  elif [ "${2:-}" = end ]; then printf '(começo cortado: o texto inteiro está na execução)\n%s\n' "${t: -$1}"
-  else printf '%s\n(cortado aqui: o texto inteiro está na execução)\n' "${t:0:$1}"; fi
+  elif [ "${2:-}" = end ]; then text cut-end; printf '%s\n' "${t: -$1}"
+  else printf '%s\n' "${t:0:$1}"; text cut-start; fi
 }
 
 call_owner() { # <issue or pull request number>

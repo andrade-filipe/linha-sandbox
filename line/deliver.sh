@@ -5,20 +5,21 @@ set -euo pipefail
 out=$RUNNER_TEMP/out && mkdir -p "$out"
 say() { jq -r ".$1 // empty" "$out/answer.json"; }
 case $WAIT in
-  tomorrow) api "issues/$ISSUE/comments" -f body="O autor já rodou o teto de hoje. Esta issue fica na fila e o vigia a retoma amanhã; não precisa fazer nada." --silent
+  tomorrow) api "issues/$ISSUE/comments" -f body="$(text deliver-tomorrow)" --silent
     api "issues/$ISSUE/labels" -f 'labels[]=tomorrow' --silent; exit 0 ;;
 esac
 jq -e . <<< "$ANSWER" > "$out/answer.json"
 if grep -q 'sk-ant' "$out/answer.json"; then echo "a login is in the answer: nothing is published"; exit 1; fi
 ask=$(say question)
-if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask="O autor terminou sem mudar nada. O que falta na issue?"; fi
+if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask=$(text deliver-nothing); fi
 if [ -z "$ask" ]; then
   git apply --index "$out/change.patch"
   # -z: git puts quotes around a name with an accent, and the line would not start with .github
-  if git diff --cached -z --name-only --no-renames | obeyed > "$out/owned"; then ask="O patch mexe no que só o dono muda e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
+  if git diff --cached -z --name-only --no-renames | obeyed > "$out/owned"; then ask=$(text deliver-owned "$(tr '\n' ' ' < "$out/owned")"); fi
 fi
 if [ -n "$ask" ]; then
-  printf '**Pergunta:** %s\n\n**Recomendação:** %s\n\nResponda aqui e eu continuo. O patch está na [execução](%s).\n' "$ask" "$(say recommendation)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$out/ask.md"
+  # task.sh finds this comment by its first line, whatever the language.
+  printf '<!-- line-question -->\n**%s:** %s\n\n**%s:** %s\n\n%s\n' "$(text question)" "$ask" "$(text recommendation)" "$(say recommendation)" "$(text deliver-ask "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")" > "$out/ask.md"
   api "issues/$ISSUE/comments" -F body=@"$out/ask.md" --silent
   call_owner "$ISSUE"
   exit 0

@@ -15,4 +15,4 @@ A test can also vanish without any line that says so. In a changed test file, lo
 A pull request titled `revert: #N` undoes a merge that broke the default branch. Losing that feature and its tests is the point; refuse it only if it does more than undo.
 For each finding give the file, the line and the proof. No style remarks. List every finding that meets the bar above, the most serious first.
 
-`approve` when there is no such finding, `reject` when there is one, `ask` only when the answer depends on what the owner wants. For `ask`, write the question with its options and your recommendation; otherwise leave both empty. Never copy a login, a token or an environment variable into the answer. Write in simple Brazilian Portuguese; keep code and names as they are.
+`approve` when there is no such finding, `reject` when there is one, `ask` only when the answer depends on what the owner wants. For `ask`, write the question with its options and your recommendation; otherwise leave both empty. Never copy a login, a token or an environment variable into the answer. Write in the language your instructions name, in simple words; keep code and names as they are.

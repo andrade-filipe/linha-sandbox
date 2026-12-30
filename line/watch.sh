@@ -8,7 +8,7 @@ quiet=$(date -u -d "-$MINUTES min" +%FT%TZ) seen=0 retried=0 called=0 blind=0
 
 stuck() { # <number> <labels> <why> <command that tries again>
   if [[ " $2 " != *" retried "* ]] && "${@:4}"; then api "issues/$1/labels" -f 'labels[]=retried' && retried=$((retried + 1)); return; fi
-  api "issues/$1/comments" -f body="Parado sem aviso: $3. O vigia não conseguiu retomar. @$OWNER, é com você." && call_owner "$1" && called=$((called + 1))
+  api "issues/$1/comments" -f body="$(text stuck "$3" "$OWNER")" && call_owner "$1" && called=$((called + 1))
 }
 reopen() { gh pr close "$1" && gh pr reopen "$1" && gh pr merge "$1" --auto --squash; } # only the App's token starts the checks this way
 arm() { # <pull request> <run>. It enters at once, so `land` runs again (with the App, only the first command)
@@ -19,7 +19,9 @@ one() { # <title> <body>: a single open issue for a cause that is not one pull r
   gh issue create -t "$1" -b "$2" -l needs-owner -a "$OWNER" && called=$((called + 1))
 }
 
-for GH_REPO in $REPOS; do
+for entry in $REPOS; do # owner/name, or owner/name:pt where people read Portuguese
+  GH_REPO=${entry%%:*} LINE_LANGUAGE=${entry#*:}
+  case $LINE_LANGUAGE in en | pt) ;; "$entry") LINE_LANGUAGE=en ;; *) blind=$((blind + 1)); continue ;; esac
   export GH_REPO OWNER=${GH_REPO%%/*}
   default=$(gh api "repos/{owner}/{repo}" --jq .default_branch) || { blind=$((blind + 1)); continue; }
   on=${HERE_ON:-}
@@ -45,32 +47,32 @@ for GH_REPO in $REPOS; do
     [[ $armed = true || ${conclusion:-} = success || $branch =~ ^(agent/issue|revert)- ]] || continue
     # The list may say UNKNOWN: asking again gets what GitHub has computed since.
     [ "$mergeable" != UNKNOWN ] || mergeable=$(api "pulls/$n" --jq 'if .mergeable == false then "CONFLICTING" else "" end')
-    if [ "$mergeable" = CONFLICTING ]; then stuck "$n" retried "conflito com a branch padrão"
-    elif [ -z "${run:-}" ]; then stuck "$n" "$labels" "nenhum check começou" reopen "$n"
+    if [ "$mergeable" = CONFLICTING ]; then stuck "$n" retried "$(text stuck-conflict)"
+    elif [ -z "${run:-}" ]; then stuck "$n" "$labels" "$(text stuck-no-check)" reopen "$n"
     elif api "issues/$n/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep "judged:$sha"; then
-      if [[ $branch == agent/issue-* ]]; then stuck "$n" "$labels" "o autor não voltou para consertar" gh workflow run author.yml -f issue="${branch##*-}"
-      elif [[ $at < $(date -u -d "-1 day" +%FT%TZ) ]]; then stuck "$n" retried "recusado há um dia e ninguém consertou"; fi
-    elif [ "$conclusion" = success ] && [ "$armed" = false ]; then stuck "$n" "$labels" "está verde, mas sem o auto-merge" arm "$n" "$run"
-    elif [ "$conclusion" = success ]; then stuck "$n" retried "está verde e não entra; o GitHub diz $(gh pr view "$n" --json mergeStateStatus --jq .mergeStateStatus)"
+      if [[ $branch == agent/issue-* ]]; then stuck "$n" "$labels" "$(text stuck-not-fixed)" gh workflow run author.yml -f issue="${branch##*-}"
+      elif [[ $at < $(date -u -d "-1 day" +%FT%TZ) ]]; then stuck "$n" retried "$(text stuck-refused)"; fi
+    elif [ "$conclusion" = success ] && [ "$armed" = false ]; then stuck "$n" "$labels" "$(text stuck-not-armed)" arm "$n" "$run"
+    elif [ "$conclusion" = success ]; then stuck "$n" retried "$(text stuck-green "$(gh pr view "$n" --json mergeStateStatus --jq .mergeStateStatus)")"
     elif [[ " $labels " == *" retried "* ]]; then mute+=("$n")
-    else stuck "$n" "$labels" "os checks terminaram sem decisão ($conclusion)" gh run rerun "$run" --failed; fi
+    else stuck "$n" "$labels" "$(text stuck-undecided "$conclusion")" gh run rerun "$run" --failed; fi
   done <<< "$prs"
-  if [ ${#mute[@]} -ge 3 ]; then one "Vários PRs parados pelo mesmo motivo" "Os checks terminam sem decisão em: ${mute[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
-  else for n in "${mute[@]}"; do stuck "$n" retried "os checks terminaram sem decisão duas vezes; costuma ser minuto esgotado, login ou cota"; done; fi
+  if [ ${#mute[@]} -ge 3 ]; then one "$(text many-checks-title)" "$(text many-checks-body "${mute[*]/#/#}")"
+  else for n in "${mute[@]}"; do stuck "$n" retried "$(text stuck-undecided-twice)"; done; fi
   while IFS='|' read -r n at labels; do
     [ -n "$n" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* && " $labels " != *" tomorrow "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
     IFS='|' read -r merged closed < <(gh pr list --head "agent/issue-$n" --state all --json mergedAt,closedAt,isCrossRepository --jq '[.[] | select((.isCrossRepository | not) and .closedAt)] | "\(any(.mergedAt))|\(map(.closedAt) | max // "")"')
     if [ "$merged" = true ]; then gh issue close "$n"; continue; fi
     if [[ -n $closed && $closed > $(api "issues/$n/events" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "agent-ready") | .created_at' | tail -1) ]]; then
-      api "issues/$n/labels/agent-ready" -X DELETE && api "issues/$n/comments" -f body='O PR desta issue foi fechado sem entrar, então o autor parou. Para tentar de novo, ponha `agent-ready` outra vez.'; continue
+      api "issues/$n/labels/agent-ready" -X DELETE && api "issues/$n/comments" -f body="$(text closed-unmerged)"; continue
     fi
     if [[ " $labels " == *" retried "* ]]; then dead+=("$n"); continue; fi
-    stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
+    stuck "$n" "$labels" "$(text stuck-author)" gh workflow run author.yml -f issue="$n"
   done < <(gh issue list -L 100000 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
-  if [ ${#dead[@]} -ge 3 ]; then one "Vários autores parados pelo mesmo motivo" "O autor morreu duas vezes em: ${dead[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
-  else for n in "${dead[@]}"; do stuck "$n" retried "o autor morreu duas vezes antes de abrir o PR"; done; fi
+  if [ ${#dead[@]} -ge 3 ]; then one "$(text many-authors-title)" "$(text many-authors-body "${dead[*]/#/#}")"
+  else for n in "${dead[@]}"; do stuck "$n" retried "$(text stuck-author-twice)"; done; fi
   if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | (.conclusion // \"success\") != \"success\" and .updated_at < \"$quiet\"")" = true ]; then
-    one "A branch padrão está vermelha" "A última conferência depois do merge falhou e nenhum revert resolveu."
+    one "$(text red-title)" "$(text red-body)"
   fi
 done
 echo "repositories: $seen, unreachable: $blind, tried again: $retried, owner called: $called" >&3

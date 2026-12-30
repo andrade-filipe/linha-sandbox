@@ -29,36 +29,36 @@ if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may ta
   # Both numbers ask the same thing, "can the reviewer read all of it with attention?", and neither is measured
   # above 459 lines. The first counts code; tests, documents and patches count only in the second.
   read -r code total < <(diff --numstat | awk -F'\t' '{ t += $1 + $2 } $3 !~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)|\.(md|patch|diff)$/ { c += $1 + $2 } END { print c + 0, t + 0 }')
-  [ "$code" -le "$MAX_LINES" ] || split="$code linhas de código, limite $MAX_LINES"
-  [ "$total" -le "$MAX_TOTAL" ] || split="${split:+$split; }$total linhas ao todo, limite $MAX_TOTAL"
+  [ "$code" -le "$MAX_LINES" ] || split=$(text guard-code "$code" "$MAX_LINES")
+  [ "$total" -le "$MAX_TOTAL" ] || split="${split:+$split; }$(text guard-total "$total" "$MAX_TOTAL")"
   # A renamed test is the reviewer's business; fewer tests than before is the owner's.
   balance=$(($(lines_with + "$declared" | wc -l) - $(lines_with - "$declared" | wc -l)))
   gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | tr '\r\n' '  ')
   files=$(diff --name-status | awk -F'\t' '$2 ~ /(^|[\/_.-])(tests?|specs?)([\/_.-]|$)/ { n += ($1 == "A") - ($1 == "D") } END { print n + 0 }')
-  if [ "$balance" -lt 0 ]; then why+=("tira $((-balance)) teste(s) no saldo: $gone")
-  elif [ "$files" -lt 0 ]; then why+=("apaga arquivo de teste sem outro no lugar")
+  if [ "$balance" -lt 0 ]; then why+=("$(text guard-fewer $((-balance)) "$gone")")
+  elif [ "$files" -lt 0 ]; then why+=("$(text guard-test-file)")
   elif [ -n "$gone" ]; then echo "renamed=$(clip 8000 <<< "$gone" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"; fi
   quiet=$(lines_with + "$silenced")
-  [ -z "$quiet" ] || why+=("silencia teste: $quiet")
+  [ -z "$quiet" ] || why+=("$(text guard-silenced "$quiet")")
 fi
 
 # One null byte makes git call a file binary: no lines in the count and nothing for the reviewer to read.
 hidden=$(git -c core.quotePath=false --attr-source="$BASE" diff --numstat --no-renames "$BASE...$HEAD" | awk -F'\t' '$1 == "-" && $3 !~ /\.(png|jpe?g|gif|webp|avif|ico|pdf|woff2?|ttf|otf|mp[34]|zip|gz)$/ { print $3 }')
-[ -z "$hidden" ] || why+=("não dá para ler como texto: $hidden")
+[ -z "$hidden" ] || why+=("$(text guard-hidden "$hidden")")
 
 # In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
 owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
 names=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n')
 touched=$({ awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' <<< "$names"; obeyed <<< "$names" || true; } | sort -u)
-[ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
-[ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
+[ -z "$touched" ] || why+=("$(text guard-owned "$touched")")
+[ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("$(text guard-own-pr)")
 
 cd "$(mktemp -d)" # gitleaks reads its settings from the current folder, and those must not be the pull request's
 curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o g.tgz
 echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
 added=$(git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" | { grep -a '^+' | tr -d '\0' || true; }) # no file is left out; without -a, one image in the change would hide all the rest
 # gitleaks 8.30 knows sk-ant-api03-, but not the subscription login, sk-ant-oat01-
-{ ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -aq 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
+{ ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow <<< "$added" && ! grep -aq 'sk-ant-[a-z]*[0-9]' <<< "$added"; } || why+=("$(text guard-secret)")
 
 # The brake (freio.sh). GitHub would take the approval of any account that can write; here only the owner's counts.
 brake=$(api "rules/branches/$DEFAULT" --jq '[.[] | select(.type == "pull_request") | .parameters.required_approving_review_count] | max // 0')

@@ -15,7 +15,7 @@ at=${at##*$'\t'}
 later=$(
   api "issues/$ISSUE/events" --paginate --jq ".[] | select(.event == \"renamed\" and ($(allowed .actor.login) | not) and .created_at > \"$at\") | .id"
   gh api graphql -F owner='{owner}' -F repo='{repo}' -F n="$ISSUE" -f query='query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){issue(number:$n){userContentEdits(first:100){pageInfo{hasNextPage} nodes{editedAt editor{login}}}}}}' \
-    --jq ".data.repository.issue.userContentEdits | (.nodes[]? | select(($(allowed .editor.login) | not) and .editedAt > \"$at\") | .editedAt), (select(.pageInfo.hasNextPage and (.nodes[-1].editedAt > \"$at\")) | \"mais de 100 edições depois do agent-ready\")" # GitHub lists the newest edit first
+    --jq ".data.repository.issue.userContentEdits | (.nodes[]? | select(($(allowed .editor.login) | not) and .editedAt > \"$at\") | .editedAt), (select(.pageInfo.hasNextPage and (.nodes[-1].editedAt > \"$at\")) | \"more than 100 edits after agent-ready\")" # GitHub lists the newest edit first
 )
 [ -z "$later" ] || { echo "somebody changed the issue after agent-ready: label it again"; exit 1; }
 
@@ -31,7 +31,7 @@ rm -rf .facts && mkdir .facts
 by_people=".[] | select($(allowed .user.login)) | .body // empty"
 {
   api "issues/$ISSUE" --jq 'if .state == "open" and ([.labels[].name] | index("agent-ready")) then "# " + .title + "\n\n" + (.body // "") else error("closed or without the label") end'
-  api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("**Pergunta:**"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
+  api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-question -->"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
   echo; echo "## Added later by who may ask"; api "issues/$ISSUE/comments" --paginate --jq "$by_people"
   if [ -n "$pr" ]; then
     # deliver.sh never publishes these. Whoever can push here could leave one, and it would run beside the login.

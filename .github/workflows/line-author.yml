@@ -8,6 +8,7 @@ on:
       starters: { type: string, default: "[]" } # JSON list: who, besides the owner, may put agent-ready and give instructions; never who may approve
       runner: { type: string, default: ubuntu-latest }
       runner_small: { type: string, default: ubuntu-slim }
+      language: { type: string, default: en } # of all that people read: en or pt
       model: { type: string, default: claude-sonnet-5-6 }
       anthropic_rule: { type: string, default: "" }
       anthropic_org: { type: string, default: "" }
@@ -22,6 +23,7 @@ on:
 permissions: {}
 env:
   GH_REPO: ${{ github.repository }}
+  LINE_LANGUAGE: ${{ inputs.language }}
   OWNER: ${{ github.repository_owner }}
   ISSUE: ${{ inputs.issue }}
   BRANCH: agent/issue-${{ inputs.issue }}
@@ -76,7 +78,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
           allowed_bots: "github-actions[bot],${{ inputs.app_bot }}"
-          prompt: Read `.line/line/author.md` and do what it says.
+          prompt: Read `.line/line/author.md` and do what it says. Write in ${{ inputs.language == 'pt' && 'simple Brazilian Portuguese' || 'simple English' }}.
           claude_args: |
             --model ${{ inputs.model }} --effort medium
             --allowedTools "Bash,Read,Grep,Glob,Edit(*),Write(*)" --disallowedTools "Read(//proc/**),Read(/${{ runner.temp }}/**)"
@@ -106,7 +108,7 @@ jobs:
         with: { name: tree, path: "${{ runner.temp }}/in" }
       - run: .line/line/pack.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: change, path: "${{ runner.temp }}/out" } # o aviso ao dono aponta para este patch: fica o prazo do repositório (90 dias)
+        with: { name: change, path: "${{ runner.temp }}/out" } # the question to the owner links to this patch: it lives as long as the repository says (90 days)
 
   deliver:
     needs: [write, pack]

@@ -11,5 +11,5 @@ gh api "$rules/$id" | jq --argjson n "$n" '{name, target, enforcement, condition
 gh pr list -R "$1" -L 100000 --json number,headRefOid --jq '.[] | "\(.number) \(.headRefOid)"' | while read -r n sha; do
   run=$(gh api "repos/$1/actions/workflows/pr.yml/runs?event=pull_request&head_sha=$sha" --jq '.workflow_runs[0].id // empty'); [ -n "$run" ] || continue
   gh run rerun -R "$1" --job "$(gh run view "$run" -R "$1" --json jobs --jq '.jobs[] | select(.name | endswith("/ guard")) | .databaseId')" < /dev/null 2> /dev/null &&
-    echo "#$n: guard de novo" || echo "#$n: não deu para rodar o guard de novo; olhe este PR"
+    echo "#$n: the guard runs again" || echo "#$n: could not run the guard again; look at this pull request"
 done

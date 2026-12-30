@@ -4,7 +4,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
 [ "$CHECK" = success ] || { echo "check is red: no model is called"; exit 1; }
-[ "$DRAFT" != true ] || { echo "rascunho: o revisor espera ficar pronto"; exit 1; }
+[ "$DRAFT" != true ] || { echo "draft: the reviewer waits until it is ready"; exit 1; }
 if approved; then printf 'approved=true\nsettled=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
 [ "$ROUND" -le 3 ] || { echo "three rounds are over: only the owner's approval counts now"; exit 1; }
 if [ -n "$UPDATE" ]; then # Dependabot: its runs have no login for the model, so a rule answers
@@ -12,7 +12,7 @@ if [ -n "$UPDATE" ]; then # Dependabot: its runs have no login for the model, so
   others=$(api "pulls/$PR/commits" --paginate --jq '.[] | select(.author.login != "dependabot[bot]" or (.commit.verification.verified | not)) | .sha')
   files=$(git diff --name-only --no-renames "$BASE...$HEAD" | grep -vE '(^|/)(Cargo\.(toml|lock)|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|pyproject\.toml|uv\.lock|requirements[^/]*\.txt|go\.(mod|sum))$' || true)
   d=ask; if [[ -z $others$files && $UPDATE =~ semver-(patch|minor)$ ]]; then d=approve; fi
-  jq -nr --arg d $d --arg u "$UPDATE" '"settled=true\nrule=" + ({decision: $d, summary: "Dependabot, por regra: \($u).", findings: [], question: "Aceita esta atualização de dependência?", recommendation: "Ler as notas da versão antes: não é patch nem minor só de dependência."} | tojson)' >> "$GITHUB_OUTPUT"
+  jq -nr --arg d $d --arg s "$(text rule-summary "$UPDATE")" --arg q "$(text rule-question)" --arg r "$(text rule-recommendation)" '"settled=true\nrule=" + ({decision: $d, summary: $s, findings: [], question: $q, recommendation: $r} | tojson)' >> "$GITHUB_OUTPUT"
   exit 0
 fi
 rm -rf .facts && mkdir .facts
