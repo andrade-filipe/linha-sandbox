@@ -9,6 +9,10 @@ call_owner() { # <issue or pull request number>
   api "issues/$1/assignees" -f "assignees[]=$OWNER" --silent
 }
 
+obeyed() { # <names on stdin, from git -z>: those that GitHub or Claude Code obeys just because they are in the folder
+  tr '\0' '\n' | grep -iE '(^|/)(\.github|\.claude|\.husky)(/|$)|(^|/)\.mcp\.json$|^\.(claude\.json|ripgreprc|gitmodules)$'
+}
+
 approved() { # the owner's last word on exactly this commit
   api "pulls/$PR/reviews" --paginate --jq ".[] | select(.user.login == \"$OWNER\" and .commit_id == \"$HEAD\" and .state != \"COMMENTED\") | .state" |
     tail -1 | grep -qx APPROVED

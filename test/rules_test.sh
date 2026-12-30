@@ -127,15 +127,23 @@ watch "$(pr mine/x null)" '[]' "$(run success)";             [ $code = 0 ] && gr
 unset http; on=false
 watch "$(pr mine/x null)" "[$(waits 5)]" "$(run success)";   [ $code = 0 ] && no grep -q ' -f \|pr merge\|workflow run' calls; ok "AGENTS_ON=false: nothing is touched" $?
 
-# task.sh: the daily limit
-today() { # <runs that worked> <runs that were skipped>
-  fresh; repo; git commit -q --allow-empty -m t; echo '{"state":"open","title":"t","body":"b","user":{"login":"owner"},"labels":[{"name":"agent-ready"}]}' > issues_7.json; echo '[]' > issues.json; echo '[]' > issues_7_comments.json
+# task.sh
+task() { # <runs that worked today> <runs that were skipped>
+  echo '{"state":"open","title":"t","body":"b","user":{"login":"owner"},"labels":[{"name":"agent-ready"}]}' > issues_7.json; echo '[]' | tee issues.json issues_7_comments.json issues_8_comments.json > pulls_8_reviews.json
   echo '[{"event":"labeled","label":{"name":"agent-ready"},"actor":{"login":"owner"},"created_at":"2026-12-30T10:00:00Z"}]' > issues_7_events.json
   jq -n --argjson a "$1" --argjson b "$2" '{workflow_runs: ([range($a) | {id: ., conclusion: "success"}] + [range($b) | {id: ., conclusion: "skipped"}])}' > actions_workflows_author.yml_runs.json
   STARTERS='[]' ISSUE=7 BRANCH=agent/issue-7 MAX_WAITING=5 MAX_PER_DAY=6 bash "$line/task.sh" > log 2>&1; code=$?
 }
+today() { fresh; repo; git commit -q --allow-empty -m t; task "$@"; }
 today 7 0; grep -qx 'wait=tomorrow' output; ok "the seventh author of the day waits for tomorrow" $?
 today 6 9; [ $code = 0 ] && no grep -q wait output; ok "a skipped run does not count" $?
+again() { # <file in the branch of the author>: its second round
+  fresh; repo; git commit -q --allow-empty -m t; mkdir -p "$(dirname "$1")"; echo x > "$1"; git add -f "$1"; git commit -qm round; git update-ref refs/remotes/origin/agent/issue-7 HEAD; git reset -q --hard HEAD^
+  echo '[{"number":8,"isCrossRepository":false}]' > pr_list_head.json; task 1 0
+}
+again src/a.py;              [ $code = 0 ] && [ -f src/a.py ]; ok "the second round starts from the branch of the author" $?
+again .claude/settings.json; [ $code = 1 ] && [ ! -e .claude ] && grep -q 'only the owner goes on' log; ok "a hook left in that branch never reaches the folder of the model" $?
+again .github/actions/setup/action.yml; [ $code = 1 ] && [ ! -e .github ]; ok "nor a step of the setup" $?
 
 # card-act.sh
 fresh; mkdir -p tmp/in; echo hello > tmp/in/facts.txt; echo '[{"number":7,"user":{"login":"owner"}}]' > issues.json

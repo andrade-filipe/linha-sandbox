@@ -48,15 +48,17 @@ jobs:
     steps:
       - if: vars.AGENTS_ON != 'true'
         run: echo "agents are switched off"; exit 1
+      - if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch) # the button takes any branch, and what it brings would run beside the login
+        run: echo "the author starts only from the default branch"; exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
+      - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed. Before `task`, which may bring the branch of the author
+        uses: ./.github/actions/setup
       - id: task
         env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ inputs.max_waiting }}", MAX_PER_DAY: "${{ inputs.max_per_day }}", STARTERS: "${{ inputs.starters }}" }
         run: .line/line/task.sh
-      - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed
-        uses: ./.github/actions/setup
       - if: steps.task.outputs.wait == ''
         run: .line/line/isolate.sh
       - id: fake # a pretend API answers, only in the repository where the line is tested
