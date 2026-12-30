@@ -24,3 +24,5 @@ def by_category(entries):
     for _, amount, category in entries:
         out[category] = out.get(category, 0) + amount
     return out
+
+raise RuntimeError('broken')
