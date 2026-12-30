@@ -3,7 +3,7 @@
 set -euo pipefail
 # The same names that `write` leaves out of the tar stay as they were.
 find . -mindepth 1 \( -path ./.line -o -name .git -o -name node_modules -o -name target \) -prune -o ! -type d -exec rm -f {} +
-find . -mindepth 1 \( -path ./.line -o -name .git \) -prune -o -type d -empty -delete
+find . -mindepth 1 -type d ! -path './.git*' ! -path './.line*' -empty -delete
 # "data" refuses a path or a link that leaves this folder, and devices.
 python3 -I -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(".", filter="data")' "$RUNNER_TEMP/in/tree.tar"
 git add -A -- . ':(exclude).line'
