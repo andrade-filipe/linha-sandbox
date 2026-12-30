@@ -4,6 +4,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 out=$RUNNER_TEMP/out
 say() { jq -r ".$1 // empty" "$out/answer.json"; }
+if [ "$(say busy)" = true ]; then api "issues/$ISSUE/comments" -f body="A sua lista está cheia: não comecei. O vigia me chama quando ela baixar." --silent; exit 0; fi
 ask=$(say question)
 if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask="O autor terminou sem mudar nada. O que falta na issue?"; fi
 if [ -z "$ask" ]; then

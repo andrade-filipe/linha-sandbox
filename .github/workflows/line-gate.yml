@@ -66,7 +66,7 @@ jobs:
           allowed_bots: "github-actions[bot],${{ vars.APP_BOT }}"
           prompt: Read `.line/line/review.md` and do what it says.
           claude_args: |
-            --model claude-sonnet-5-6 --effort medium --max-turns 30 --permission-mode default
+            --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-6' }} --effort medium --max-turns 30 --permission-mode default
             --allowedTools "Read,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["decision","summary","findings","question","recommendation"],"properties":{"decision":{"enum":["approve","reject","ask"]},"summary":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"},"findings":{"type":"array","maxItems":5,"items":{"type":"string"}}}}'
       - id: verdict

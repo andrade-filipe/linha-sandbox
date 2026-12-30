@@ -28,13 +28,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
       - id: task
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", MAX_WAITING: "${{ vars.MAX_WAITING || 5 }}" }
         run: .line/line/task.sh
       - id: stub
-        if: vars.MODEL_STUB == 'true'
+        if: vars.MODEL_STUB == 'true' && steps.task.outputs.busy != 'true'
         run: .line/test/stub.sh write
       - id: claude
-        if: vars.MODEL_STUB != 'true'
+        if: vars.MODEL_STUB != 'true' && steps.task.outputs.busy != 'true'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_federation_rule_id: ${{ vars.ANTHROPIC_RULE }}
@@ -44,10 +44,10 @@ jobs:
           allowed_bots: "github-actions[bot],${{ vars.APP_BOT }}"
           prompt: Read `.line/line/author.md` and do what it says.
           claude_args: |
-            --model claude-sonnet-5-6 --effort medium --max-turns 80 --permission-mode acceptEdits
+            --model ${{ vars.CLAUDE_MODEL || 'claude-sonnet-5-6' }} --effort medium --max-turns 80 --permission-mode acceptEdits
             --allowedTools "Bash,Read,Edit,Write,Grep,Glob"
             --json-schema '{"type":"object","additionalProperties":false,"required":["title","body","question","recommendation"],"properties":{"title":{"type":"string"},"body":{"type":"string"},"question":{"type":"string"},"recommendation":{"type":"string"}}}'
-      - env: { ANSWER: "${{ steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", SHA: "${{ steps.task.outputs.sha }}" }
+      - env: { ANSWER: "${{ steps.task.outputs.busy && '{\"busy\":true}' || steps.stub.outputs.structured_output || steps.claude.outputs.structured_output }}", SHA: "${{ steps.task.outputs.sha }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/out" && jq -e . <<< "$ANSWER" > "$RUNNER_TEMP/out/answer.json"
           git add -A -- . ':(exclude).line' ':(exclude).facts'

@@ -11,12 +11,17 @@ stuck() { # <number> <labels> <why> <command that tries again>
   api "issues/$1/comments" -f body="Parado sem aviso: $3. O vigia não conseguiu retomar. @$OWNER, é com você." && call_owner "$1" && called=$((called + 1))
 }
 reopen() { gh pr close "$1" && gh pr reopen "$1" && gh pr merge "$1" --auto --squash; } # only the App's token starts the checks this way
+one() { # <title> <body>: a single open issue for a cause that is not one pull request's
+  [ -z "$(gh issue list -l needs-owner --json title --jq ".[] | select(.title == \"$1\") | .title")" ] || return
+  gh issue create -t "$1" -b "$2" -l needs-owner -a "$OWNER" && called=$((called + 1))
+}
 
 for GH_REPO in $REPOS; do
   export GH_REPO OWNER=${GH_REPO%%/*}
   api "" --silent || { blind=$((blind + 1)); continue; }
   seen=$((seen + 1))
   [ "$(api actions/variables/AGENTS_ON --jq .value)" != false ] || continue
+  mute=() waiting=$(api "issues?state=open&labels=needs-owner&per_page=100" --jq length)
   prs=$(gh pr list -L 100 --json number,headRefName,headRefOid,isDraft,labels,mergeable,updatedAt,autoMergeRequest \
     --jq '.[] | [.number, .headRefOid, .headRefName, .mergeable, (.isDraft or .autoMergeRequest == null), .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
   while IFS='|' read -r n sha branch mergeable skip at labels; do
@@ -27,18 +32,17 @@ for GH_REPO in $REPOS; do
     elif api "issues/$n/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]") | .body' | grep -q "judged:$sha"; then
       if [[ $branch == agent/issue-* ]]; then stuck "$n" "$labels" "o autor não voltou para consertar" gh workflow run author.yml -f issue="${branch##*-}"
       elif [[ $at < $(date -u -d "-1 day" +%FT%TZ) ]]; then stuck "$n" retried "recusado há um dia e ninguém consertou"; fi
-    else
-      steps=$(api "actions/runs/$run/jobs" --jq '[.jobs[].steps | length] | add')
-      stuck "$n" "$labels" "os checks terminaram sem decisão ($conclusion, ${steps:-0} passos; 0 passos costuma ser minuto esgotado)" gh run rerun "$run" --failed
-    fi
+    elif [[ " $labels " == *" retried "* ]]; then mute+=("$n")
+    else stuck "$n" "$labels" "os checks terminaram sem decisão ($conclusion)" gh run rerun "$run" --failed; fi
   done <<< "$prs"
+  if [ ${#mute[@]} -ge 3 ]; then one "Vários PRs parados pelo mesmo motivo" "Os checks terminam sem decisão em: ${mute[*]/#/#}. Costuma ser minuto esgotado, login ou cota do modelo."
+  else for n in "${mute[@]}"; do stuck "$n" retried "os checks terminaram sem decisão duas vezes; costuma ser minuto esgotado, login ou cota"; done; fi
   while IFS='|' read -r n at labels; do
-    [ -n "$n" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
+    [ -n "$n" ] && [ "$waiting" -lt "${MAX_WAITING:-5}" ] && [[ $at < $quiet && " $labels " != *" needs-owner "* ]] && ! grep -q "|agent/issue-$n|" <<< "$prs" || continue
     stuck "$n" "$labels" "o autor morreu antes de abrir o PR" gh workflow run author.yml -f issue="$n"
   done < <(gh issue list -L 100 -l agent-ready --json number,updatedAt,labels --jq '.[] | [.number, .updatedAt, ([.labels[].name] | join(" "))] | join("|")')
-  if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | .conclusion == \"failure\" and .updated_at < \"$quiet\"")" = true ] &&
-    [ -z "$(gh issue list -l needs-owner --search '"A branch padrão está vermelha" in:title' --json number --jq '.[].number')" ]; then
-    gh issue create -t "A branch padrão está vermelha" -b "A última conferência depois do merge falhou e nenhum revert resolveu." -l needs-owner -a "$OWNER" && called=$((called + 1))
+  if [ "$(api "actions/workflows/after.yml/runs?per_page=1" --jq ".workflow_runs[0] | .conclusion == \"failure\" and .updated_at < \"$quiet\"")" = true ]; then
+    one "A branch padrão está vermelha" "A última conferência depois do merge falhou e nenhum revert resolveu."
   fi
 done
 echo "repositories: $seen, unreachable: $blind, tried again: $retried, owner called: $called" >&3
