@@ -16,7 +16,7 @@ jobs:
       - id: app
         if: vars.APP_ID != ''
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with: { app-id: "${{ vars.APP_ID }}", private-key: "${{ secrets.APP_KEY }}", owner: "${{ github.repository_owner }}", permission-contents: write, permission-pull-requests: write, permission-issues: write, permission-actions: write }
+        with: { app-id: "${{ vars.APP_ID }}", private-key: "${{ secrets.APP_KEY }}", owner: "${{ github.repository_owner }}" } # no permission-*: this action has none for Variables, and a list would leave AGENTS_ON unreadable
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - env:
@@ -24,4 +24,5 @@ jobs:
           REPOS: ${{ secrets.WATCH_REPOS || github.repository }} # a secret, so that the log hides it
           MINUTES: ${{ inputs.minutes || 45 }}
           MAX_WAITING: 5
+          HERE_ON: ${{ vars.AGENTS_ON }} # the token of the job reads no variable, not even here
         run: line/watch.sh
