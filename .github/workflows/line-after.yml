@@ -1,0 +1,42 @@
+# Checks the default branch after every merge. If this merge broke it, opens the revert, which goes through the same three checks.
+name: line-after
+on:
+  workflow_call:
+    secrets: { APP_KEY: { required: false }, DEPLOY_KEY: { required: false } }
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    outputs: { broke: "${{ steps.check.outputs.broke }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 2, persist-credentials: false }
+      - id: check # twice, for a flaky test; then the commit before it, so that only the merge that broke it is reverted
+        run: |
+          if ./check.sh || ./check.sh; then exit 0; fi
+          git checkout -qf HEAD^ && ./check.sh && echo "broke=true" >> "$GITHUB_OUTPUT"
+          exit 1
+
+  revert:
+    needs: check
+    if: ${{ failure() && needs.check.outputs.broke == 'true' && vars.AGENTS_ON == 'true' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    environment: line
+    permissions: { contents: write, pull-requests: write, issues: write } # with the App: contents: read
+    steps:
+      - id: app
+        if: vars.APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with: { app-id: "${{ vars.APP_ID }}", private-key: "${{ secrets.APP_KEY }}", permission-contents: write, permission-pull-requests: write, permission-issues: write }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: true, token: "${{ steps.app.outputs.token || github.token }}", ssh-key: "${{ secrets.DEPLOY_KEY }}" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}", path: .line, persist-credentials: false }
+      - env: { GH_TOKEN: "${{ steps.app.outputs.token || github.token }}", APP: "${{ vars.APP_ID }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          pr=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number')
+          url=$(gh pr revert "$pr" --title "revert: #$pr quebrou a branch padrão" --body "O \`check.sh\` passa antes do #$pr e falha depois: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID")
+          .line/line/arm.sh "$(gh pr view "$url" --json headRefName --jq .headRefName)"

@@ -1,0 +1,3 @@
+paths:
+  .github/workflows/*.yml:
+    ignore: ['property "workflow_(repository|sha)" is not defined'] # newer than actionlint 1.7.12

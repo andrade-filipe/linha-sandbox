@@ -1,0 +1,9 @@
+name: approved
+on:
+  pull_request_review:
+    types: [submitted]
+permissions: {}
+jobs:
+  line:
+    uses: andrade-filipe/linha-sandbox/.github/workflows/line-approved.yml@v2
+    permissions: { actions: write, pull-requests: write, issues: write }

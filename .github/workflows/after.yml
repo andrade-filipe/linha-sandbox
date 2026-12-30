@@ -1,0 +1,9 @@
+name: after
+on:
+  push:
+    branches: [v2]
+permissions: {}
+jobs:
+  line:
+    uses: andrade-filipe/linha-sandbox/.github/workflows/line-after.yml@v2
+    permissions: { contents: write, pull-requests: write, issues: write }

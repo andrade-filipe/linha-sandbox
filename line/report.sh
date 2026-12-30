@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# One comment, always the same one: why this commit did not pass and who moves next.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+decision=$(jq -r '.decision // empty' <<< "${ANSWER:-null}")
+next="O revisor não respondeu. O vigia tenta de novo uma vez."
+issue=$(sed -nE 's|^agent/issue-([0-9]+)$|\1|p' <<< "$BRANCH")
+judged=
+if [ -n "$WHY" ] || [ "$decision" = ask ]; then next=owner
+elif [ "$CHECK" = failure ] || [ "$decision" = reject ]; then
+  judged="<!-- judged:$HEAD -->"
+  if [ "$ROUND" -ge 3 ]; then next=owner
+  elif [ -n "$issue" ]; then next="O autor foi acordado para consertar."
+  else next="Quem abriu este PR conserta e empurra de novo."; fi
+fi
+{
+  echo "<!-- line-report -->$judged"
+  echo "**Não entrou** (\`${HEAD:0:7}\`, rodada $ROUND de 3) · [execução]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+  [ -z "$WHY" ] || printf '\n**guard:** %s\n' "$WHY"
+  if [ "$CHECK" = failure ]; then
+    printf '\n**check** falhou:\n~~~~text\n'
+    job=$(api "actions/runs/$GITHUB_RUN_ID/jobs" --jq 'first(.jobs[] | select(.name | endswith("/ check")) | .id)')
+    api "actions/jobs/$job/logs" | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g' | tail -25 | head -c 4000
+    printf '\n~~~~\n'
+  fi
+  jq -r 'select(.decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | head -c 8000
+  if [ "$next" = owner ]; then printf '\n@%s, é com você: **aprovar** este commit libera; pôr de novo `agent-ready` na issue pede outra tentativa.\n' "$OWNER"
+  else printf '\n%s\n' "$next"; fi
+} > body.md
+
+old=$(api "issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-report -->"))) | .id' | tail -1)
+if [ -n "$old" ]; then api "issues/comments/$old" -X PATCH -F body=@body.md --silent; else api "issues/$PR/comments" -F body=@body.md --silent; fi
+if [ "$next" = owner ]; then call_owner "$PR"
+elif [ -n "$issue" ] && [ -n "$judged" ]; then gh workflow run author.yml -f issue="$issue"; fi

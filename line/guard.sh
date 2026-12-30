@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The rules without a model. Everything it finds waits for the owner, whose approval of this commit overrides it.
+set -euo pipefail
+. "$(dirname "$0")/lib.sh"
+[ "$AGENTS_ON" = true ] || { echo "agents are switched off"; exit 1; }
+
+# A round is a push to this pull request that ended red. The count comes from GitHub, not from the agent.
+round=$(api "actions/workflows/pr.yml/runs" -X GET -f branch="$BRANCH" -f event=pull_request -f status=failure -f created=">=$CREATED" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID) | .head_sha] | unique | length + 1")
+echo "round=$round" | tee -a "$GITHUB_OUTPUT"
+
+why=()
+# Attributes come from the base, so a pull request cannot declare its own files as generated.
+diff() { git --attr-source="$BASE" diff --no-renames --no-ext-diff --no-color "$@" "$BASE...$HEAD" -- . ':(exclude,attr:linguist-generated)' ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum'; }
+lines_with() { diff --text -U0 | sed -nE "s/^\\$1[[:space:]]*//p" | { grep -P "$2" || true; } | sort; }
+reverse() { git diff "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1; }
+
+declared='^((async\s+)?def test|#\[([\w:]+::)*test|func Test|(it|test|describe)(\.\w+)*\s*\()'
+silenced='@unittest\.(skip|expectedFailure)|pytest\.(mark\.)?(skip|xfail)|skipTest\(|SkipTest|#\[.*\bignore\b|\b(it|test|describe|suite)\.(skip|only|todo|fixme)\b|\b(xit|xtest|xdescribe)\(|\bt\.Skip'
+mine=$(reverse "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
+undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null; done | { grep -cxF "$mine" || true; })
+if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
+  lines=$(diff --numstat | awk '{ n += $1 + $2 } END { print n + 0 }')
+  [ "$lines" -le "${MAX_LINES:-400}" ] || why+=("muda $lines linhas e o limite é ${MAX_LINES:-400}")
+  gone=$(comm -23 <(lines_with - "$declared") <(lines_with + "$declared") | head -3)
+  [ -z "$gone" ] || why+=("remove teste: $gone")
+  quiet=$(lines_with + "$silenced" | head -3)
+  [ -z "$quiet" ] || why+=("silencia teste: $quiet")
+fi
+
+owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^\// { print substr($1, 2) }')
+touched=$(git diff --name-only --no-renames "$BASE...$HEAD" | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { for (i = 1; i <= n; i++) if (index($0, o[i]) == 1) { print; next } }' | head -5)
+[ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
+[ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
+
+cd "$(mktemp -d)" # gitleaks reads its settings from the current folder, and those must not be the pull request's
+curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o g.tgz
+echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  g.tgz" | sha256sum -c --quiet && tar xzf g.tgz gitleaks
+git --git-dir="$GITHUB_WORKSPACE/.git" diff --text -U0 --no-renames --no-color "$BASE...$HEAD" -- . ':(exclude,glob)**/*.lock' ':(exclude,glob)**/*-lock.*' ':(exclude,glob)**/go.sum' | { grep '^+' || true; } |
+  ./gitleaks stdin --no-banner --redact --ignore-gitleaks-allow || why+=("tem algo com cara de segredo (o valor não aparece aqui)")
+
+[ ${#why[@]} -gt 0 ] || { echo "guard: ok"; exit 0; }
+if approved; then echo "the owner approved this commit in spite of: ${why[*]}"; exit 0; fi
+echo "why=$(printf '%s; ' "${why[@]}" | tr '\r\n' '  ')" | tee -a "$GITHUB_OUTPUT"
+exit 1

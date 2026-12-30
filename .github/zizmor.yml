@@ -1,0 +1,5 @@
+rules:
+  unpinned-uses: # our own reusable workflows may follow a branch; everybody else is pinned by hash
+    config: { policies: { "andrade-filipe/*": ref-pin, "*": hash-pin } }
+  github-app: # the watchman reads every repository where the App is installed; that is its job
+    ignore: [watch.yml]

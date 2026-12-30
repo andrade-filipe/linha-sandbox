@@ -1,0 +1,8 @@
+# What judges the agents: only the owner changes it. guard.sh reads this file too, so keep plain paths.
+/.github/ @andrade-filipe
+/line/ @andrade-filipe
+/test/ @andrade-filipe
+/check.sh @andrade-filipe
+/AGENTS.md @andrade-filipe
+/CLAUDE.md @andrade-filipe
+/.claude/ @andrade-filipe

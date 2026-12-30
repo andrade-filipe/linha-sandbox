@@ -1,0 +1,16 @@
+name: author
+run-name: "author #${{ inputs.issue || github.event.issue.number }}"
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue: { type: number, required: true, description: "Issue the owner labelled agent-ready" }
+permissions: {}
+jobs:
+  line:
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner)
+    uses: andrade-filipe/linha-sandbox/.github/workflows/line-author.yml@v2
+    permissions: { contents: write, pull-requests: write, issues: write, id-token: write }
+    with: { issue: "${{ inputs.issue || github.event.issue.number }}" }
+    secrets: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
