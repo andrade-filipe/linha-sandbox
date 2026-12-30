@@ -13,4 +13,4 @@ jobs:
     uses: andrade-filipe/linha-sandbox/.github/workflows/line-author.yml@v2
     permissions: { contents: write, pull-requests: write, issues: write, id-token: write }
     with: { issue: "${{ inputs.issue || github.event.issue.number }}" }
-    secrets: { CLAUDE_CODE_OAUTH_TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+    secrets: inherit # the only way a called workflow sees the secrets of its environment

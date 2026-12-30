@@ -17,7 +17,7 @@ reverse() { git diff "$1" "$2" | git patch-id --verbatim | cut -d' ' -f1; }
 declared='^((async\s+)?def test|#\[([\w:]+::)*test|func Test|(it|test|describe)(\.\w+)*\s*\()'
 silenced='@unittest\.(skip|expectedFailure)|pytest\.(mark\.)?(skip|xfail)|skipTest\(|SkipTest|#\[.*\bignore\b|\b(it|test|describe|suite)\.(skip|only|todo|fixme)\b|\b(xit|xtest|xdescribe)\(|\bt\.Skip'
 mine=$(reverse "$(git merge-base "$BASE" "$HEAD")" "$HEAD")
-undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null; done | { grep -cxF "$mine" || true; })
+undo=$(for c in $(git rev-list -5 --first-parent "$BASE"); do reverse "$c" "$c^" 2> /dev/null || true; done | { grep -cxF "$mine" || true; })
 if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may take its tests with it
   lines=$(diff --numstat | awk '{ n += $1 + $2 } END { print n + 0 }')
   [ "$lines" -le "${MAX_LINES:-400}" ] || why+=("muda $lines linhas e o limite é ${MAX_LINES:-400}")

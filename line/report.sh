@@ -3,7 +3,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 decision=$(jq -r '.decision // empty' <<< "${ANSWER:-null}")
-next="O revisor não respondeu. O vigia tenta de novo uma vez."
+next="Sem decisão: um dos jobs quebrou ou o revisor não respondeu. O vigia tenta de novo uma vez."
 issue=$(sed -nE 's|^agent/issue-([0-9]+)$|\1|p' <<< "$BRANCH")
 judged=
 if [ -n "$WHY" ] || [ "$decision" = ask ]; then next=owner
@@ -23,7 +23,7 @@ fi
     api "actions/jobs/$job/logs" | cut -c30- | sed '/^Post job cleanup/,$d; s/~~~~//g' | tail -25 | head -c 4000
     printf '\n~~~~\n'
   fi
-  jq -r 'select(.decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | head -c 8000
+  jq -r 'select(.decision and .decision != "approve") | "\n**review:** \(.summary)", (.findings[]? | "- \(.)"), (select(.decision == "ask") | "\n**Pergunta:** \(.question)\n\n**Recomendação:** \(.recommendation)")' <<< "${ANSWER:-null}" | head -c 8000
   if [ "$next" = owner ]; then printf '\n@%s, é com você: **aprovar** este commit libera; pôr de novo `agent-ready` na issue pede outra tentativa.\n' "$OWNER"
   else printf '\n%s\n' "$next"; fi
 } > body.md

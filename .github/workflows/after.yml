@@ -7,3 +7,4 @@ jobs:
   line:
     uses: andrade-filipe/linha-sandbox/.github/workflows/line-after.yml@v2
     permissions: { contents: write, pull-requests: write, issues: write }
+    secrets: inherit # the only way a called workflow sees the secrets of its environment
