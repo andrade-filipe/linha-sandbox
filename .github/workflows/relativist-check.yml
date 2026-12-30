@@ -19,3 +19,14 @@ jobs:
         run: cargo test -p relativist-core --test spec22_streaming_no_recycle it_0591_0
       - name: the check must fail or refuse when it should
         run: bash .overlay/casos.sh
+  weekly: # the slow suites, called the way extended-tests.yml now calls them
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: andrade-filipe/relativist, ref: 90037dbc5da812c05d06cfc4c74447a5dd86835a, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: .overlay, persist-credentials: false }
+      - run: git apply --index .overlay/branch.patch
+      - uses: ./.github/actions/setup
+      - run: ./check.sh suite suite-streaming
