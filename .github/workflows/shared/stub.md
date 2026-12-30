@@ -18,7 +18,7 @@ engine:
       const arg = name => (prompt.match(new RegExp(`STUB-ARG-${name}: *(\\S+)`)) || [])[1] || "";
       const run = (cmd, ...a) => { const o = execFileSync(cmd, a, { encoding: "utf8" }); console.log(`$ ${cmd} ${a.join(" ").slice(0, 200)}\n${o}`); return o; };
       const out = (tool, o) => run("safeoutputs", tool, JSON.stringify(o));
-      const kase = prompt.includes("STUB:") ? prompt.match(/STUB:([a-z]+)/)[1] : fs.existsSync("aw-case.txt") ? fs.readFileSync("aw-case.txt", "utf8").trim() : "approve";
+      const kase = prompt.includes("STUB:") ? prompt.match(/STUB:([a-z]+)/)[1] : fs.existsSync("aw-case.txt") ? fs.readFileSync("aw-case.txt", "utf8").split("\n")[0].trim() : "approve";
       console.log(`stub engine: plan=${plan} case=${kase}`);
       if (kase === "silent") process.exit(0);
       if (kase === "crash") { console.error("stub: crash on purpose"); process.exit(1); }
@@ -31,12 +31,12 @@ engine:
         run("git", "switch", "-c", branch);
         if (kase === "protected") fs.appendFileSync(".github/CODEOWNERS", "# changed by an agent\n");
         else if (kase === "big") fs.writeFileSync("src/big.txt", require("crypto").randomBytes(60000).toString("hex"));
-        else fs.writeFileSync(`src/note_${n}.txt`, `Note for issue ${n}\n`);
+        else fs.writeFileSync(`src/note_${n}.txt`, `Note for issue ${n}\nSTUB:ask keeps the other gate of this repository out\n`);
         run("git", "add", "-A");
         run("git", "-c", "user.name=stub", "-c", "user.email=stub@example.invalid", "commit", "-qm", `feat: note for issue ${n}`);
         out("create_pull_request", { title: `feat: note for issue ${n}`, body: `Adds a note asked for in issue ${n}. Written by the stub engine.`, branch });
-        out("dispatch_workflow", { workflow_name: "ci", ref: branch, inputs: {} });
-        out("dispatch_workflow", { workflow_name: "aw-reviewer", ref: branch, inputs: {} });
+        out("ci", { ref: branch });
+        out("aw_reviewer", { ref: branch });
       } else if (plan === "report") {
         const n = fs.readFileSync("/tmp/gh-aw/agent/report-issue.txt", "utf8").trim(), body = `Report of run ${process.env.GITHUB_RUN_ID || "?"} at ${new Date().toISOString()}. Files in src: ${fs.readdirSync("src").length}.`;
         if (/^\d+$/.test(n)) out("update_issue", { issue_number: Number(n), operation: "replace-island", body });
@@ -46,5 +46,7 @@ engine:
         out("add_comment", { item_number: n, body: "**Question:** keep the old column in the table?\n\n- [ ] A. Keep it for one more version (recommended)\n- [ ] B. Remove it now\n\nAnswer with a comment: `A` or `B`." });
         out("add_labels", { item_number: n, labels: ["needs-owner"] });
         out("assign_to_user", { issue_number: n, assignees: ["andrade-filipe"] });
+      } else if (plan === "label") {
+        out("add_labels", { item_number: Number(arg("ISSUE")), labels: ["question"] });
       } else throw new Error(`unknown plan ${plan}`);
 ---

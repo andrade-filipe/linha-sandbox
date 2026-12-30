@@ -1,0 +1,35 @@
+# Restarts what stopped without saying so: a full quota, a lost event, a runner that died. No model, only states.
+name: watch
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      author: { type: string, default: "", description: "Author workflow, when the repository has one" }
+      quiet-minutes: { type: number, default: 20 }
+    secrets:
+      AGENT_APP_KEY: { required: false }
+      PUSH_KEY: { required: false }
+permissions: {}
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: "watch-${{ github.repository }}", cancel-in-progress: false }
+    permissions: { contents: read, pull-requests: write, issues: write, statuses: read, actions: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: mold, persist-credentials: false, repository: "${{ job.workflow_repository }}", ref: "${{ job.workflow_sha }}" }
+      - name: Watch
+        id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AGENTS_ON: ${{ vars.AGENTS_ON }}
+          AUTHOR: ${{ inputs.author }}
+          QUIET_MINUTES: ${{ inputs.quiet-minutes || 20 }}
+          NAME: watch
+          WRITES: ""
+        run: python3 mold/agent/watch.py
+      - name: Wake up CI (only while there is no App)
+        if: steps.watch.outputs.wake != ''
+        env: { PUSH_KEY: "${{ secrets.PUSH_KEY }}", REF: "${{ steps.watch.outputs.wake }}" }
+        run: bash mold/agent/wake.sh
