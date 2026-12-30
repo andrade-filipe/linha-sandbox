@@ -92,7 +92,6 @@ jobs:
           MAX_TURNS: ${{ inputs.max-turns }}
           TOOLS: ${{ inputs.tools }}
           ENGINE: ${{ inputs.engine }}
-          STUB_QUOTA: ${{ vars.STUB_QUOTA }}
         run: bash "mold/agent/engines/$ENGINE.sh"
       - name: The change, as a patch
         if: contains(inputs.writes, 'pr')
