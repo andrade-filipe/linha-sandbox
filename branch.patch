@@ -6498,10 +6498,10 @@ index 162f55b..0000000
 -
 -echo "[pre-push] essential gate OK"
 diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
-index f0f6ded..4115a80 100644
+index f0f6ded..db95ea1 100644
 --- a/.github/CODEOWNERS
 +++ b/.github/CODEOWNERS
-@@ -1,17 +1,8 @@
+@@ -1,17 +1,20 @@
 -# Code owners — required reviewers.
 -# When "Require review from Code Owners" is enabled in branch protection,
 -# a PR cannot merge without an approving review from the owner(s) below.
@@ -6519,14 +6519,26 @@ index f0f6ded..4115a80 100644
 -/relativist-core/src/merge/       @andrade-filipe
 -/docs/specs/                       @andrade-filipe
 -/docs/theory/                      @andrade-filipe
-+# What judges the agents: only the owner changes it. The guard reads this file too, so keep plain paths.
++# What judges the agents: only the owner changes it. guard.sh reads this file too, so keep plain paths.
++# With a slash in front, one path; without it, that name in any folder.
 +/.github/ @andrade-filipe
 +/.githooks/ @andrade-filipe
 +/.claude/ @andrade-filipe
 +/automations/ @andrade-filipe
 +/check.sh @andrade-filipe
-+/AGENTS.md @andrade-filipe
-+/CLAUDE.md @andrade-filipe
++AGENTS.md @andrade-filipe
++CLAUDE.md @andrade-filipe
++CLAUDE.local.md @andrade-filipe
++.mcp.json @andrade-filipe
++.gitattributes @andrade-filipe
++# What check.sh obeys. A line in .cargo or in .config can leave tests out without touching them.
++/.cargo/ @andrade-filipe
++/.config/ @andrade-filipe
++/.semgrep/ @andrade-filipe
++.semgrepignore @andrade-filipe
++/deny.toml @andrade-filipe
++/rust-toolchain.toml @andrade-filipe
++/xtask/ @andrade-filipe
 diff --git a/.github/PULL_REQUEST_TEMPLATE.md b/.github/PULL_REQUEST_TEMPLATE.md
 index 4622810..3a12d2b 100644
 --- a/.github/PULL_REQUEST_TEMPLATE.md
@@ -6586,11 +6598,12 @@ index 4622810..3a12d2b 100644
 +<!-- Only what cannot be undone. Label the PR `needs-owner`. -->
 diff --git a/.github/actions/setup/action.yml b/.github/actions/setup/action.yml
 new file mode 100644
-index 0000000..2749a41
+index 0000000..021789f
 --- /dev/null
 +++ b/.github/actions/setup/action.yml
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +# What ./check.sh needs. The `check`, `author` and `after` jobs of the line run this before it.
++# In the job of the author this shares the machine with the login of Claude: no step here may run a program when the job ends.
 +name: setup
 +description: Tools for ./check.sh
 +runs:
@@ -6599,6 +6612,7 @@ index 0000000..2749a41
 +    - run: rustup toolchain install && rustup component add clippy rustfmt # the version is in rust-toolchain.toml
 +      shell: bash
 +    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
++      with: { shared-key: line, save-if: "${{ github.workflow == 'after' }}" } # saving runs cargo at the end, in the folder that the model wrote; the check after a merge saves for all
 +    - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
 +      with: { tool: "cargo-nextest@0.9,cargo-deny" }
 +    - run: pipx install --quiet "semgrep==$(sed -n 's/^SEMGREP_VERSION=\([0-9.]*\).*/\1/p' check.sh)" # one place for the version
@@ -6639,14 +6653,16 @@ index dce2e5b..c666a47 100644
        prefix-development: build
 diff --git a/.github/workflows/after.yml b/.github/workflows/after.yml
 new file mode 100644
-index 0000000..2125f75
+index 0000000..1b87619
 --- /dev/null
 +++ b/.github/workflows/after.yml
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,12 @@
 +name: after
 +on:
 +  push:
-+    branches: [develop] # the default branch; `adotar` writes its real name here
++    branches: [develop] # the default branch
++  workflow_dispatch: # `land` in line-gate.yml asks for the merges that start no `push`
++    inputs: { sha: { type: string, required: true, description: "The merge to check" } }
 +permissions: {}
 +jobs:
 +  line:
@@ -6670,27 +6686,32 @@ index 0000000..a633e68
 +    permissions: { actions: write, pull-requests: write, issues: write }
 diff --git a/.github/workflows/author.yml b/.github/workflows/author.yml
 new file mode 100644
-index 0000000..59f6c72
+index 0000000..d8ed77a
 --- /dev/null
 +++ b/.github/workflows/author.yml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,23 @@
 +name: author
 +run-name: "author #${{ inputs.issue || github.event.issue.number }}"
 +on:
 +  issues:
 +    types: [labeled]
++  issue_comment: # zizmor: ignore[dangerous-triggers] only the owner passes the condition below, and nothing of the issue runs
++    types: [created]
 +  workflow_dispatch:
 +    inputs:
 +      issue: { type: number, required: true, description: "Issue labelled agent-ready" }
 +permissions: {}
 +jobs:
 +  line:
-+    if: >-
-+      github.event_name == 'workflow_dispatch' || (github.event.label.name == 'agent-ready' &&
-+      contains(fromJSON('["andrade-filipe","andrade-filipe-bot"]'), github.event.sender.login))
++    # A comment wakes the author only when it is the owner's, on an open issue that is already the author's.
++    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent-ready' || (github.event_name == 'issue_comment' && github.event.comment.user.login == github.repository_owner && !github.event.issue.pull_request && github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'agent-ready'))
++    concurrency: { group: author, queue: max } # one at a time; without `queue`, GitHub cancels who waits
 +    uses: andrade-filipe/.github/.github/workflows/line-author.yml@main
-+    permissions: { contents: write, pull-requests: write, issues: write, id-token: write }
-+    with: { issue: "${{ inputs.issue || github.event.issue.number }}" }
++    permissions: { contents: write, pull-requests: write, issues: write, actions: read, id-token: write }
++    with:
++      issue: "${{ inputs.issue || github.event.issue.number }}"
++      starters: '["andrade-filipe-bot"]' # who may ask, besides the owner
++      hosts: '["index.crates.io","static.crates.io"]' # what the author reaches besides Claude: the Rust packages
 +    secrets: inherit # the only way a called workflow sees the secrets of its environment
 diff --git a/.github/workflows/branch-policy.yml b/.github/workflows/branch-policy.yml
 index c062225..2a39fc2 100644
@@ -6956,12 +6977,13 @@ index 7a7247e..0a333d3 100644
  # partition/, net/ and merge/ of relativist-core), judged by the library tests.
 diff --git a/.github/workflows/pr.yml b/.github/workflows/pr.yml
 new file mode 100644
-index 0000000..de87e17
+index 0000000..6b6134c
 --- /dev/null
 +++ b/.github/workflows/pr.yml
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +# The three required checks: `line / check`, `line / guard`, `line / review`. The logic lives in andrade-filipe/.github.
 +name: pr
++run-name: "${{ github.event.pull_request.draft && 'draft ' || '' }}#${{ github.event.pull_request.number }} ${{ github.event.pull_request.title }}" # guard.sh does not count a draft as a round
 +on:
 +  pull_request:
 +    types: [opened, synchronize, reopened, ready_for_review]
