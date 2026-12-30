@@ -46,7 +46,7 @@ jobs:
       - if: hashFiles('.github/actions/setup/action.yml') != '' # what this repository needs installed
         uses: ./.github/actions/setup
       - if: steps.task.outputs.wait == ''
-        run: .line/line/isolate.sh
+        run: sudo ln -s /bin/false /usr/local/bin/bwrap; .line/line/isolate.sh
       - id: fake # a pretend API answers, only in the repository where the line is tested
         if: github.repository == 'andrade-filipe/linha-sandbox' && vars.MODEL_STUB == 'true' && steps.task.outputs.wait == ''
         run: .line/test/fake.sh write

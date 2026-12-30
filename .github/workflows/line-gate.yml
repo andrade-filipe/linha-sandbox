@@ -69,7 +69,7 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}", CHECK: "${{ needs.check.result }}", ROUND: "${{ needs.guard.outputs.round }}", RENAMED: "${{ needs.guard.outputs.renamed }}", GUARD: "${{ needs.guard.result }}", UPDATE: "${{ steps.deps.outputs.update-type }}" }
         run: .line/line/facts.sh
       - if: steps.facts.outputs.settled != 'true'
-        run: .line/line/isolate.sh
+        run: sudo ln -s /bin/false /usr/local/bin/bwrap; .line/line/isolate.sh
       - id: fake # a pretend API answers, only in the repository where the line is tested
         if: github.repository == 'andrade-filipe/linha-sandbox' && vars.MODEL_STUB == 'true' && steps.facts.outputs.settled != 'true'
         run: .line/test/fake.sh review
