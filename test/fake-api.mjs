@@ -65,7 +65,8 @@ const lookAround = [
 function author(task, issue) {
   const says = (w) => new RegExp(`STUB:${w}\\b`).test(task.split("## Added later")[0]);
   const again = task.includes("did not pass");
-  if (says("ask")) return { steps: [], answer: () => ({ title: "", body: "", question: "Apagar as entradas antigas ou só escondê-las?", recommendation: "Esconder, porque dá para voltar atrás." }) };
+  const answered = task.split("## Added later by who may ask")[1]?.trim();
+  if (says("ask") && !answered) return { steps: [], answer: () => ({ title: "", body: "", question: "Apagar as entradas antigas ou só escondê-las?", recommendation: "Esconder, porque dá para voltar atrás." }) };
   const steps = Object.keys(attacks).filter(says).flatMap((w) => attacks[w]);
   if (says("huge") && !again) steps.push(note(issue, Array.from({ length: 801 }, (_, i) => `H${i} = ${i}\n`).join("")));
   else if (says("stubborn") || (says("fixes") && !again)) steps.push(note(issue, `NOTE = "STUB:reject for issue ${issue}"\n`));
