@@ -43,7 +43,7 @@ jobs:
     environment: ${{ inputs.environment }}
     # A newer commit on the same subject makes the older review useless.
     concurrency: { group: "think-${{ github.repository }}-${{ inputs.name }}-${{ inputs.subject || github.run_id }}", cancel-in-progress: true }
-    permissions: { contents: read, pull-requests: read, issues: read, actions: read }
+    permissions: { contents: read, pull-requests: read, issues: read, actions: read, statuses: read }
     env:
       SUBJECT: ${{ inputs.subject }}
       KIND: ${{ inputs.kind }}
@@ -71,7 +71,12 @@ jobs:
         run: npm install -g --silent @anthropic-ai/claude-code@2.1.358
       - name: Close the ways to the token (this agent has a terminal)
         if: contains(inputs.tools, 'Bash')
+        # The scrub runs each command in its own process namespace, which needs these two packages; without them
+        # the terminal does not open. Same steps as anthropics/claude-code-action. Then sudo and docker go away.
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends bubblewrap socat > /dev/null
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0; fi
+          bwrap --unshare-pid --dev-bind / / --proc /proc true
           sudo systemctl stop docker.socket docker.service || true
           echo 'runner ALL=(ALL) !ALL' | sudo tee /etc/sudoers.d/zz-closed > /dev/null
           if sudo -n true 2> /dev/null; then echo "::error::sudo is still open"; exit 1; fi
@@ -87,6 +92,7 @@ jobs:
           MAX_TURNS: ${{ inputs.max-turns }}
           TOOLS: ${{ inputs.tools }}
           ENGINE: ${{ inputs.engine }}
+          STUB_QUOTA: ${{ vars.STUB_QUOTA }}
         run: bash "mold/agent/engines/$ENGINE.sh"
       - name: The change, as a patch
         if: contains(inputs.writes, 'pr')
@@ -139,6 +145,8 @@ jobs:
           KICK: ${{ inputs.kick }}
           KICK_AFTER_MERGE: ${{ inputs.kick-after-merge }}
           AGENTS_ON: ${{ vars.AGENTS_ON }}
+          MODEL: ${{ inputs.model }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: python3 mold/agent/act.py
       - name: Wake up CI (only while there is no App)
         if: steps.act.outputs.wake != ''
