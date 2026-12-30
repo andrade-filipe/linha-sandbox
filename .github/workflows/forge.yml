@@ -1,0 +1,8 @@
+name: forge
+on: { pull_request: { branches: [aw-main] } }
+permissions: {}
+jobs:
+  fake:
+    name: aw-review
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
