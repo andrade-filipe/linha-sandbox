@@ -15,6 +15,7 @@ echo; echo "## CODEOWNERS: paths only the owner changes"; cat .github/CODEOWNERS
 echo; echo "## README"; sed -n '1,40p' README.md
 echo; echo "## Files"; git ls-files | sed -n '1,200p'
 echo; echo "## Definitions in src and tests"; { grep -rnE '^(def|class) |^"""' src tests || true; } | sed -n '1,200p'
+echo; echo "## Code (notes left out)"; git ls-files src check.sh | grep -v '/note_' | while read -r f; do echo "### $f"; sed -n '1,120p' "$f"; done
 ```
 
 Say how much work it is (small, medium or large, with one line of why), and name the file and function that already solve it, or say that nothing does. Judge only by the facts and say what you could not see. Never stay silent about an open issue.
