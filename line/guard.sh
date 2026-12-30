@@ -39,7 +39,7 @@ fi
 
 # In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
 owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
-touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || o[i] == gensub(/.*\//, "", 1)) { print; next } }' | head -5)
+touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' | head -5)
 [ -z "$touched" ] || why+=("mexe no que só o dono muda: $touched")
 [ -z "$touched" ] || [ "$AUTHOR" != "$OWNER" ] || why+=("o dono não aprova o próprio PR: abra com a conta-robô")
 
