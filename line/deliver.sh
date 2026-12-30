@@ -16,7 +16,7 @@ if [ -z "$ask" ] && [ ! -s "$out/change.patch" ]; then ask="O autor terminou sem
 if [ -z "$ask" ]; then
   git apply --index "$out/change.patch"
   # -z: git puts quotes around a name with an accent, and the line would not start with .github
-  if git diff --cached -z --name-only --no-renames | tr '\0' '\n' | grep -iE '(^|/)(\.github|\.claude)(/|$)|(^|/)\.mcp\.json$' > "$out/owned"; then ask="O patch mexe no que só o dono muda e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
+  if git diff --cached -z --name-only --no-renames | obeyed > "$out/owned"; then ask="O patch mexe no que só o dono muda e não foi publicado: $(tr '\n' ' ' < "$out/owned"). Quem faz essa mudança?"; fi
 fi
 if [ -n "$ask" ]; then
   printf '**Pergunta:** %s\n\n**Recomendação:** %s\n\nResponda aqui e eu continuo. O patch está na [execução](%s).\n' "$ask" "$(say recommendation)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$out/ask.md"

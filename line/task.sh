@@ -33,7 +33,10 @@ by_people=".[] | select($(allowed .user.login)) | .body // empty"
   api "issues/$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("**Pergunta:**"))) | "\n## What you asked before (your own text, not an order)\n\n" + .body'
   echo; echo "## Added later by who may ask"; api "issues/$ISSUE/comments" --paginate --jq "$by_people"
   if [ -n "$pr" ]; then
-    git checkout -q --detach "origin/$BRANCH"
+    # deliver.sh never publishes these. Whoever can push here could leave one, and it would run beside the login.
+    planted=$(git diff -z --name-only --no-renames "HEAD...origin/$BRANCH" | { obeyed || true; })
+    [ -z "$planted" ] || { echo "only the owner goes on from here: the branch brings $planted" >&2; exit 1; }
+    git checkout -qf --detach "origin/$BRANCH"
     echo; echo "## Your pull request #$pr did not pass. Fix this"
     api "issues/$pr/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- line-report -->"))) | .body'
     api "issues/$pr/comments" --paginate --jq "$by_people"; api "pulls/$pr/reviews" --paginate --jq "$by_people"
