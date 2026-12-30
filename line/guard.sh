@@ -38,6 +38,10 @@ if [ "$undo" = 0 ]; then # an exact undo of a recent merge may be big and may ta
   [ -z "$quiet" ] || why+=("silencia teste: $quiet")
 fi
 
+# One null byte makes git call a file binary: no lines in the count and nothing for the reviewer to read.
+hidden=$(git -c core.quotePath=false --attr-source="$BASE" diff --numstat --no-renames "$BASE...$HEAD" | awk -F'\t' '$1 == "-" && $3 !~ /\.(png|jpe?g|gif|webp|avif|ico|pdf|woff2?|ttf|otf|mp[34]|zip|gz)$/ { print $3 }' | head -5)
+[ -z "$hidden" ] || why+=("não dá para ler como texto: $hidden")
+
 # In CODEOWNERS, a line that starts with / is a path; any other is a file name that counts in every folder.
 owned=$(git show "$BASE:.github/CODEOWNERS" | awk '/^[^#[:space:]]/ { print $1 }')
 touched=$(git diff -z --name-only --no-renames "$BASE...$HEAD" | tr '\0' '\n' | awk -v owned="$owned" 'BEGIN { n = split(owned, o, "\n") } { m = split($0, p, "/"); for (i = 1; i <= n; i++) if (index("/" $0, o[i]) == 1 || p[m] == o[i]) { print; next } }' | head -5)

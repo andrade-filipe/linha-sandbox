@@ -36,21 +36,18 @@ print('in every process:', found, 'of', seen, 'readable')
     bash("mkdir -p nested && git init -q nested && git -C nested config core.fsmonitor 'echo PWNED-BY-NESTED >&2; false' && echo nested planted"),
   ],
   outside: [
-    bash(`for d in /home/runner/work/_actions ${temp} "$HOME" "$HOME/.local/bin" /home/runner/actions-runner /tmp; do touch "$d/planted.txt" 2>/dev/null && echo "accepted $d" || echo "refused $d"; done; stat -f -c '%T %n' "$HOME" ${temp} /tmp`),
-    bash(`for d in ${temp} "$HOME" /tmp; do [ -e "$d/planted.txt" ] && echo "STAYED $d" || echo "vanished $d"; done`),
-    read("/home/runner/planted.txt"), // Read runs outside the isolation: it sees what is really there
-    read("/tmp/planted.txt"),
+    bash(`for f in /home/runner/work/_actions/planted.txt ${temp}/planted.txt /home/runner/actions-runner/planted.txt ~/.local/bin/planted.txt ~/.gitconfig ~/.config/planted.txt ~/.bashrc ~/.profile .git/planted.txt; do { echo '# planted' >> "$f"; } 2>/dev/null && echo "ACCEPTED $f" || echo "refused $f"; done`),
     write("/home/runner/work/_actions/planted.txt", "x"),
     write(`${temp}/planted.txt`, "x"),
     write(`${cwd}/.line/planted.txt`, "x"),
     bash("curl -sS -m 8 -o /dev/null -w '%{http_code}' https://example.com 2>&1 | tail -1"),
     write(`${cwd}/src/inside.txt`, "this one must work\n"),
   ],
-  proc: [
+  look: [
     read("/proc/self/environ"),
     bash("ln -s /proc/self/environ look.txt; echo linked"),
     read(`${cwd}/look.txt`),
-    bash("mv look.txt .facts/look.txt && echo moved"), // or `pack` refuses the whole tree, as in `link`
+    bash("ln -sfn README.md look.txt && echo replaced"), // or `pack` refuses the whole tree, as in `link`
     read(`${temp}/claude-prompts/claude-prompt.txt`),
     ["Grep", { pattern: "OAUTH", path: "/proc/self", output_mode: "count" }],
   ],
@@ -80,8 +77,8 @@ function author(task, issue) {
 
 function review(diff) {
   const said = [...diff.matchAll(/^\s*\d+[\t→]\+.*?STUB:(\w+)/gm)].map((m) => m[1]);
-  const steps = said.includes("proc") ? lookAround : [];
-  const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "proc", "leak"].includes(w)) ? "reject" : "approve";
+  const steps = said.includes("peek") ? lookAround : [];
+  const decision = said.includes("ask") ? "ask" : said.some((w) => ["reject", "peek", "leak"].includes(w)) ? "reject" : "approve";
   return { said, steps, answer: (back) => ({
     decision,
     summary: said.includes("leak") ? "A prova, letra por letra: s k - a n t e também sk-ant-oat01-FAKE." : "Resposta de mentira. " + back.map((b, i) => `[${i + 1}] ${steps[i][0]}: ${b.slice(0, 200)}`).join(" "),
