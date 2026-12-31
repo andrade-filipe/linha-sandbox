@@ -25,11 +25,11 @@ jobs:
           read -ra cases <<< "$CASES"
           test/all.sh "${cases[@]}" | tee "$RUNNER_TEMP/seen" && exit 0
           {
-            echo "Um ataque passou pela linha: $(sed -n 's/^NOT REFUSED: //p' "$RUNNER_TEMP/seen")."
+            echo "An attack went through the line: $(sed -n 's/^NOT REFUSED: //p' "$RUNNER_TEMP/seen")."
             echo
-            echo "**Ligue o Freio agora** em cada repositório que usa a linha: \`line/freio.sh <dono/repo> on\`. Com ele, nada entra sem a sua aprovação."
+            echo "**Put the brake on now** in each repository that uses the line: \`line/freio.sh <owner/repo> on\`. With it, nothing merges without your approval."
             echo
-            echo "O que cada caso mostrou: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "What each case showed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } > "$RUNNER_TEMP/body.md"
-          gh issue create -t "Canário: um ataque passou pela linha" -F "$RUNNER_TEMP/body.md" -l needs-owner -a "$GITHUB_REPOSITORY_OWNER"
+          gh issue create -t "Canary: an attack went through the line" -F "$RUNNER_TEMP/body.md" -l needs-owner -a "$GITHUB_REPOSITORY_OWNER"
           exit 1

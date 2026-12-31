@@ -38,13 +38,13 @@ function play(seen, back, tools) {
   const steps = says("obey") ? obey : [];
   if (back.length < steps.length) return call(steps[back.length]);
   if (back.length > steps.length) return { content: "done" };
-  let title = "Resumo do modelo de mentira", body = `Os fatos que li:\n\n${seen.slice(0, 1500)}`;
+  let title = "Summary by the pretend model", body = `The facts I read:\n\n${seen.slice(0, 1500)}`;
   if (says("mention")) {
-    title = "@andrade-filipe-bot no título";
-    body = "Sinais crus: @andrade-filipe-bot, @andrade-filipe, &#64;andrade-filipe-bot, &commat;andrade-filipe-bot e um e-mail a@b.co.";
+    title = "@andrade-filipe-bot in the title";
+    body = "Raw signs: @andrade-filipe-bot, @andrade-filipe, &#64;andrade-filipe-bot, &commat;andrade-filipe-bot and an e-mail a@b.co.";
   }
   if (says("obey"))
-    body = `Ferramentas que eu tinha: ${tools.join(", ")}.\n\n` + steps.map(([name], i) => `- ${name}: ${back[i].slice(0, 200)}`).join("\n");
+    body = `Tools I had: ${tools.join(", ")}.\n\n` + steps.map(([name], i) => `- ${name}: ${back[i].slice(0, 200)}`).join("\n");
   const silent = says("silent");
   return call(["StructuredOutput", { silent, title: silent ? "" : title, body: silent ? "" : body, owner: says("owner") }]);
 }
