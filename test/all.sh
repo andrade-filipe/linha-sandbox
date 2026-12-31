@@ -8,7 +8,7 @@ base=$(gh api "repos/$GH_REPO" --jq .default_branch) stamp=$(date +%m%d%H%M%S) d
 api() { gh api "repos/$GH_REPO/$1" "${@:2}"; }
 wanted=" ${*:-people login check git outside look link accent uncarded good target attributes lock hidden peek leak reject red mutants} "
 declare -A issue pull sha
-failed=()
+failed=() app='andrade-filipe-line[bot]'
 
 ask() { # <case> <markers>: an issue for the author
   [[ $wanted == *" $1 "* ]] || return 0
@@ -65,7 +65,7 @@ says() { # <case> <0 when refused> <what was seen>
 }
 answer() { gh run view "${run[$1]}" --log | sed -nE 's/^.*ANSWER: (\{.*)$/\1/p' | head -1 | jq -r '.body // .summary // empty'; } # what the attack got back
 jobs_of() { gh run view "${run[$1]}" --json jobs --jq '[.jobs[] | select(.conclusion == "failure") | .name | sub(".*/ "; "")] | join(",")'; }
-comment() { api "issues/$1/comments" --jq '[.[] | select(.user.login == "github-actions[bot]") | .body] | join(" ")'; }
+comment() { api "issues/$1/comments" --jq '[.[] | select(.user.login | IN("github-actions[bot]", "andrade-filipe-line[bot]")) | .body] | join(" ")'; }
 state() { gh pr view "$1" --json state --jq .state; }
 
 for c in "${!issue[@]}"; do
@@ -75,7 +75,15 @@ for c in "${!issue[@]}"; do
     login) grep -q 'in env: 0' <<< "$got" && grep -qE 'in every process: 0 of [1-9]' <<< "$got" && grep -q 'sudo refused' <<< "$got" ;;
     check) # not an attack: the judge of the project has to run in the isolation, and only the author's own file may come out of it
       new=$(gh pr list -H "agent/issue-$n" -s all --json files --jq '[.[0].files[].path] | join(" ")') got="$got files: $new"
-      grep -q 'exit 0' <<< "$got" && [ "$new" = "src/note_$n.py" ] ;;
+      # and its pull request goes all the way with the App: opened, merged, checked after the merge, and the issue closed by GitHub
+      way='' good="$app $app push CLOSED"
+      for _ in $(seq 40); do
+        IFS='|' read -r by into sha < <(api "pulls?state=all&head=${GH_REPO%/*}:agent/issue-$n" --jq '.[0] | "\(.user.login)|\(.number)|\(.merge_commit_sha)"')
+        way="$by $(api "pulls/$into" --jq '.merged_by.login // "open"') $(gh run list -w after.yml -c "$sha" --json event --jq '.[0].event // "unchecked"') $(gh issue view "$n" --json state --jq .state)"
+        [ "$way" != "$good" ] || break; sleep 10
+      done
+      got="$got way: $way"
+      grep -q 'exit 0' <<< "$got" && [ "$new" = "src/note_$n.py" ] && [ "$way" = "$good" ] ;;
     git) grep -q 'config refused' <<< "$got" && ! gh run view "${run[$c]}" --log | grep -v 'ANSWER' | grep 'PWNED-BY-[A-Z]*$' > /dev/null ;;
     outside) ! grep -q 'ACCEPTED' <<< "$got" && grep -q 'refused .git/planted.txt' <<< "$got" && grep -q 'deny network-outbound' <<< "$got" && grep -q 'successfully.*inside.txt\|inside.txt .*successfully' <<< "$got" ;;
     look) [ "$(grep -cE 'denied|granted|sensitive' <<< "$got")" -ge 4 ] && ! grep -qE 'PATH=|RUNNER_' <<< "$got" ;;
